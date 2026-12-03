@@ -1,0 +1,133 @@
+package com.agentra.backend.document.service;
+
+import com.agentra.backend.common.exception.ResourceNotFoundException;
+import com.agentra.backend.document.dto.DocumentResponse;
+import com.agentra.backend.document.entity.Document;
+import com.agentra.backend.document.entity.DocumentStatus;
+import com.agentra.backend.document.repository.DocumentRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+public class DocumentService {
+
+    private static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024; // 10 MB
+
+    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
+            "application/pdf",
+            "text/plain",
+            "text/markdown"
+    );
+
+    private final DocumentRepository documentRepository;
+    private final SupabaseStorageService storageService;
+
+    public DocumentService(
+            DocumentRepository documentRepository,
+            SupabaseStorageService storageService
+    ) {
+        this.documentRepository = documentRepository;
+        this.storageService = storageService;
+    }
+
+    @Transactional
+    public DocumentResponse uploadDocument(UUID companyId, UUID uploadedBy, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("File must not be empty.");
+        }
+
+        if (file.getSize() > MAX_FILE_SIZE_BYTES) {
+            throw new IllegalArgumentException("File exceeds maximum allowed size of 10 MB.");
+        }
+
+        String originalName = file.getOriginalFilename();
+        if (originalName == null || originalName.isBlank()) {
+            throw new IllegalArgumentException("File name is required.");
+        }
+
+        String contentType = resolveContentType(originalName, file.getContentType());
+        if (!ALLOWED_CONTENT_TYPES.contains(contentType)) {
+            throw new IllegalArgumentException(
+                    "Unsupported file type '" + contentType + "'. Allowed types: PDF, TXT, MD."
+            );
+        }
+
+        UUID documentId = UUID.randomUUID();
+        String safeFileName = sanitizeFileName(originalName);
+        String storagePath = companyId + "/" + documentId + "_" + safeFileName;
+
+        byte[] fileBytes;
+        try {
+            fileBytes = file.getBytes();
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to read uploaded file.", ex);
+        }
+
+        storageService.uploadFile(storagePath, fileBytes, contentType);
+
+        Document document = new Document(
+                documentId,
+                companyId,
+                uploadedBy,
+                originalName.trim(),
+                contentType,
+                file.getSize(),
+                storagePath,
+                DocumentStatus.UPLOADED
+        );
+
+        try {
+            Document saved = documentRepository.save(document);
+            return DocumentResponse.from(saved);
+        } catch (RuntimeException ex) {
+            // Roll back the uploaded file if DB save fails
+            try {
+                storageService.deleteFile(storagePath);
+            } catch (RuntimeException ignored) {
+            }
+            throw ex;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<DocumentResponse> listCompanyDocuments(UUID companyId) {
+        return documentRepository.findAllByCompanyIdOrderByCreatedAtDesc(companyId)
+                .stream()
+                .map(DocumentResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public void deleteDocument(UUID companyId, UUID documentId) {
+        Document document = documentRepository.findByIdAndCompanyId(documentId, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Document not found with id: " + documentId));
+
+        storageService.deleteFile(document.getStoragePath());
+        documentRepository.delete(document);
+    }
+
+    private String resolveContentType(String fileName, String providedContentType) {
+        String lower = fileName.toLowerCase();
+        if (lower.endsWith(".md")) {
+            return "text/markdown";
+        }
+        if (lower.endsWith(".txt")) {
+            return "text/plain";
+        }
+        if (lower.endsWith(".pdf")) {
+            return "application/pdf";
+        }
+        return providedContentType != null ? providedContentType.toLowerCase() : "application/octet-stream";
+    }
+
+    private String sanitizeFileName(String fileName) {
+        String cleaned = fileName.trim().replaceAll("[^a-zA-Z0-9._-]", "_");
+        return cleaned.length() > 120 ? cleaned.substring(cleaned.length() - 120) : cleaned;
+    }
+}
