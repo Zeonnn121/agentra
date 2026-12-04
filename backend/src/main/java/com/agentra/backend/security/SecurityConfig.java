@@ -63,6 +63,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/documents").hasRole("COMPANY_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/documents/**").hasRole("COMPANY_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/documents/**").hasAnyRole("COMPANY_ADMIN", "EMPLOYEE")
+                        .requestMatchers(HttpMethod.GET, "/api/agents/me").hasAnyRole("COMPANY_ADMIN", "EMPLOYEE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/agents/me").hasRole("COMPANY_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/chat").hasAnyRole("COMPANY_ADMIN", "EMPLOYEE")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

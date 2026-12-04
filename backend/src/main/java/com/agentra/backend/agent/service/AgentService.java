@@ -1,10 +1,13 @@
 package com.agentra.backend.agent.service;
 
+import com.agentra.backend.agent.dto.AgentSummaryResponse;
+import com.agentra.backend.agent.dto.UpdateAgentRequest;
 import com.agentra.backend.agent.entity.Agent;
 import com.agentra.backend.agent.repository.AgentRepository;
+import com.agentra.backend.common.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -16,25 +19,38 @@ public class AgentService {
         this.agentRepository = agentRepository;
     }
 
+    @Transactional
     public Agent createDefaultAgentForCompany(UUID companyId, String companyName) {
-        String defaultAgentName = companyName + " Assistant";
-        String defaultSystemPrompt =
-                "You are the internal AI assistant for " + companyName + ". "
-                        + "Answer employee questions accurately using only approved company documents and policies. "
-                        + "If the requested information is not available in the company's knowledge base, clearly state that you do not know.";
+        String defaultName = companyName + " Assistant";
+        String defaultPrompt = "You are the official AI assistant for " + companyName
+                + ". Answer employee and customer questions accurately, clearly, and professionally.";
 
-        // Kept inactive (false) until the company configures its Gemini API key and settings
-        Agent defaultAgent = new Agent(
-                companyId,
-                defaultAgentName,
-                defaultSystemPrompt,
-                false
-        );
-
-        return agentRepository.save(defaultAgent);
+        Agent agent = new Agent(companyId, defaultName, defaultPrompt, false);
+        return agentRepository.save(agent);
     }
 
-    public List<Agent> getAgentsByCompanyId(UUID companyId) {
-        return agentRepository.findByCompanyId(companyId);
+    @Transactional(readOnly = true)
+    public AgentSummaryResponse getCompanyAgent(UUID companyId) {
+        Agent agent = agentRepository.findByCompanyId(companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Agent not found for this company."));
+        return AgentSummaryResponse.from(agent);
+    }
+
+    @Transactional
+    public AgentSummaryResponse updateCompanyAgent(UUID companyId, UpdateAgentRequest request) {
+        Agent agent = agentRepository.findByCompanyId(companyId)
+                .orElseGet(() -> new Agent(
+                        companyId,
+                        request.name().trim(),
+                        request.systemPrompt().trim(),
+                        request.isActive()
+                ));
+
+        agent.setName(request.name().trim());
+        agent.setSystemPrompt(request.systemPrompt().trim());
+        agent.setActive(request.isActive());
+
+        Agent saved = agentRepository.save(agent);
+        return AgentSummaryResponse.from(saved);
     }
 }
