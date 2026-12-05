@@ -1,0 +1,485 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import {
+  CheckCircle2,
+  Info,
+  ShieldCheck,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
+import { useToast } from '../context/ToastContext'
+import { api, ApiError, describeApiError } from '../lib/api'
+import { formatDate, initials, roleLabel } from '../lib/format'
+import { Badge, RoleBadge } from '../components/Badge'
+import { Button } from '../components/Button'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { EmptyState } from '../components/EmptyState'
+import { ErrorNotice, FormField, inputClass } from '../components/FormField'
+import { InlineLoader, Spinner } from '../components/Spinner'
+import { PageHeader, SectionCard } from '../components/PageHeader'
+import type { TenantUserProfile } from '../types'
+
+type ManageableRole = 'COMPANY_ADMIN' | 'EMPLOYEE'
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export function TeamPage() {
+  const { user } = useAuth()
+  const toast = useToast()
+
+  const [members, setMembers] = useState<TenantUserProfile[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  const [showForm, setShowForm] = useState(false)
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [role, setRole] = useState<ManageableRole>('EMPLOYEE')
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  const [busyMemberId, setBusyMemberId] = useState<string | null>(null)
+  const [pendingDeactivate, setPendingDeactivate] = useState<TenantUserProfile | null>(null)
+  const [deactivating, setDeactivating] = useState(false)
+
+  const loadMembers = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
+
+    try {
+      setMembers(await api.users.list())
+    } catch (error) {
+      setLoadError(describeApiError(error, 'Could not load the team.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadMembers()
+  }, [loadMembers])
+
+  const resetForm = () => {
+    setName('')
+    setEmail('')
+    setPassword('')
+    setRole('EMPLOYEE')
+    setCreateError(null)
+    setFieldErrors({})
+  }
+
+  const closeForm = () => {
+    if (creating) return
+    setShowForm(false)
+    resetForm()
+  }
+
+  const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (creating) return
+
+    const trimmedName = name.trim()
+    const trimmedEmail = email.trim().toLowerCase()
+    const nextErrors: Record<string, string> = {}
+
+    if (trimmedName.length < 2) nextErrors.name = 'Enter a name of at least 2 characters.'
+    else if (trimmedName.length > 100) nextErrors.name = 'Name must not exceed 100 characters.'
+
+    if (!EMAIL_PATTERN.test(trimmedEmail)) nextErrors.email = 'Enter a valid email address.'
+    else if (members.some((member) => member.email === trimmedEmail))
+      nextErrors.email = 'A member with this email already exists.'
+
+    if (password.length < 8) nextErrors.password = 'Use at least 8 characters.'
+    else if (password.length > 72) nextErrors.password = 'Password must not exceed 72 characters.'
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
+      return
+    }
+
+    setCreating(true)
+    setCreateError(null)
+    setFieldErrors({})
+
+    try {
+      const created = await api.users.create({
+        name: trimmedName,
+        email: trimmedEmail,
+        password,
+        role,
+      })
+
+      setMembers((current) => [...current, created])
+      resetForm()
+      setShowForm(false)
+      toast.success(
+        'Team member added',
+        `${created.name} can sign in now as ${roleLabel(created.role)}.`,
+      )
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setCreateError(error.message)
+        setFieldErrors(error.validationErrors)
+      } else {
+        setCreateError(describeApiError(error, 'The team member could not be created.'))
+      }
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const updateMember = async (
+    member: TenantUserProfile,
+    payload: { name?: string; role?: ManageableRole; isActive?: boolean },
+  ) => {
+    setBusyMemberId(member.id)
+
+    try {
+      const updated = await api.users.update(member.id, payload)
+      setMembers((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      )
+      toast.success(
+        'Team updated',
+        `${updated.name} is ${updated.isActive ? 'active' : 'inactive'} as ${roleLabel(updated.role)}.`,
+      )
+      return true
+    } catch (error) {
+      toast.error('Update failed', describeApiError(error))
+      return false
+    } finally {
+      setBusyMemberId(null)
+    }
+  }
+
+  const handleDeactivate = async () => {
+    if (!pendingDeactivate) return
+
+    setDeactivating(true)
+    const succeeded = await updateMember(pendingDeactivate, { isActive: false })
+    setDeactivating(false)
+
+    if (succeeded) setPendingDeactivate(null)
+  }
+
+  const selfId = user?.userId ?? null
+  const activeCount = members.filter((member) => member.isActive).length
+  const adminCount = members.filter((member) => member.role === 'COMPANY_ADMIN').length
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Team"
+        description="Manage who can sign in to this workspace, their role and whether their access is active."
+        actions={
+          <>
+            <Badge tone="neutral">
+              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              {members.length} {members.length === 1 ? 'member' : 'members'}
+            </Badge>
+            <Button
+              size="sm"
+              onClick={() => setShowForm(true)}
+              disabled={showForm || loading}
+              icon={<UserPlus className="h-4 w-4" aria-hidden="true" />}
+            >
+              Add member
+            </Button>
+          </>
+        }
+      />
+
+      {loadError ? <ErrorNotice message={loadError} onRetry={() => void loadMembers()} /> : null}
+
+      {showForm ? (
+        <SectionCard
+          title="Add team member"
+          description="New members sign in with this email and password. Agentra does not send invitation emails."
+          actions={
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={closeForm}
+              disabled={creating}
+              aria-label="Close add member form"
+              icon={<X className="h-4 w-4" aria-hidden="true" />}
+            >
+              <span className="sr-only">Close</span>
+            </Button>
+          }
+        >
+          <form onSubmit={handleCreate} className="space-y-4" noValidate>
+            {createError ? <ErrorNotice message={createError} /> : null}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField id="member-name" label="Full name" error={fieldErrors.name}>
+                <input
+                  id="member-name"
+                  name="name"
+                  type="text"
+                  className={inputClass}
+                  placeholder="Jordan Lee"
+                  value={name}
+                  maxLength={100}
+                  autoComplete="off"
+                  disabled={creating}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </FormField>
+
+              <FormField id="member-email" label="Work email" error={fieldErrors.email}>
+                <input
+                  id="member-email"
+                  name="email"
+                  type="email"
+                  className={inputClass}
+                  placeholder="jordan.lee@acme.example"
+                  value={email}
+                  maxLength={150}
+                  autoComplete="off"
+                  disabled={creating}
+                  onChange={(event) => setEmail(event.target.value)}
+                />
+              </FormField>
+
+              <FormField
+                id="member-password"
+                label="Temporary password"
+                error={fieldErrors.password}
+                hint="8–72 characters. Share it securely with the new member."
+              >
+                <input
+                  id="member-password"
+                  name="password"
+                  type="password"
+                  className={inputClass}
+                  placeholder="At least 8 characters"
+                  value={password}
+                  maxLength={72}
+                  autoComplete="new-password"
+                  disabled={creating}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              </FormField>
+
+              <FormField
+                id="member-role"
+                label="Role"
+                hint={
+                  role === 'COMPANY_ADMIN'
+                    ? 'Full workspace control: documents, agent, AI config and team.'
+                    : 'Chat and read-only knowledge base access.'
+                }
+              >
+                <select
+                  id="member-role"
+                  name="role"
+                  className={inputClass}
+                  value={role}
+                  disabled={creating}
+                  onChange={(event) => setRole(event.target.value as ManageableRole)}
+                >
+                  <option value="EMPLOYEE">Employee</option>
+                  <option value="COMPANY_ADMIN">Company Admin</option>
+                </select>
+              </FormField>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="secondary" onClick={closeForm} disabled={creating}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                loading={creating}
+                icon={<UserPlus className="h-4 w-4" aria-hidden="true" />}
+              >
+                Add member
+              </Button>
+            </div>
+          </form>
+        </SectionCard>
+      ) : null}
+
+      <SectionCard
+        title="Members"
+        description={
+          loading
+            ? 'Loading workspace members…'
+            : `${activeCount} active · ${adminCount} ${adminCount === 1 ? 'admin' : 'admins'}`
+        }
+      >
+        {loading ? (
+          <InlineLoader label="Loading team members…" />
+        ) : members.length === 0 ? (
+          <EmptyState
+            icon={<Users className="h-6 w-6" aria-hidden="true" />}
+            title="No team members yet"
+            description="Add employees so they can chat with the company agent and browse the knowledge base."
+            action={
+              <Button
+                size="sm"
+                onClick={() => setShowForm(true)}
+                icon={<UserPlus className="h-4 w-4" aria-hidden="true" />}
+              >
+                Add member
+              </Button>
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-100 text-sm">
+              <thead className="bg-slate-50/80">
+                <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  <th scope="col" className="px-5 py-3">
+                    Member
+                  </th>
+                  <th scope="col" className="px-5 py-3">
+                    Role
+                  </th>
+                  <th scope="col" className="px-5 py-3">
+                    Status
+                  </th>
+                  <th scope="col" className="px-5 py-3">
+                    Joined
+                  </th>
+                  <th scope="col" className="px-5 py-3 text-right">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-slate-100">
+                {members.map((member) => {
+                  const isSelf = member.id === selfId
+                  const busy = busyMemberId === member.id
+
+                  return (
+                    <tr key={member.id} className="align-top transition hover:bg-slate-50/60">
+                      <td className="px-5 py-4">
+                        <div className="flex items-start gap-3">
+                          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">
+                            {initials(member.name)}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-medium text-slate-900">{member.name}</span>
+                              {isSelf ? <Badge tone="info">You</Badge> : null}
+                            </div>
+                            <p className="mt-0.5 truncate text-xs text-slate-500" title={member.email}>
+                              {member.email}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        {isSelf ? (
+                          <RoleBadge role={member.role} />
+                        ) : (
+                          <select
+                            aria-label={`Role for ${member.name}`}
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition focus:border-indigo-300 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+                            value={member.role}
+                            disabled={busy}
+                            onChange={(event) =>
+                              void updateMember(member, {
+                                role: event.target.value as ManageableRole,
+                              })
+                            }
+                          >
+                            <option value="EMPLOYEE">Employee</option>
+                            <option value="COMPANY_ADMIN">Company Admin</option>
+                          </select>
+                        )}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-2">
+                          <Badge tone={member.isActive ? 'success' : 'neutral'}>
+                            {member.isActive ? 'Active' : 'Inactive'}
+                          </Badge>
+                          {busy ? <Spinner className="h-3.5 w-3.5 text-indigo-500" /> : null}
+                        </div>
+                      </td>
+
+                      <td className="whitespace-nowrap px-5 py-4 text-xs text-slate-500">
+                        {formatDate(member.createdAt)}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <div className="flex items-center justify-end">
+                          {isSelf ? (
+                            <span className="text-xs text-slate-400">Your account</span>
+                          ) : member.isActive ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={busy}
+                              className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                              onClick={() => setPendingDeactivate(member)}
+                            >
+                              Deactivate
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={busy}
+                              loading={busy}
+                              className="text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                              onClick={() => void updateMember(member, { isActive: true })}
+                              icon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+                            >
+                              Reactivate
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SectionCard>
+
+      <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-500 shadow-sm">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+        <p>
+          Company admins manage documents, agent behaviour and AI credentials. Employees can chat
+          and browse the knowledge base with read-only access. Deactivated members cannot sign in,
+          but their past chat messages are kept.
+        </p>
+      </div>
+
+      <div className="flex items-start gap-2 text-xs leading-relaxed text-slate-400">
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <p>
+          You cannot change your own role or deactivate your own account, so a workspace always
+          keeps at least one active administrator.
+        </p>
+      </div>
+
+      <ConfirmDialog
+        open={pendingDeactivate !== null}
+        title="Deactivate this member?"
+        description={
+          pendingDeactivate
+                          ? `${pendingDeactivate.name} will no longer be able to sign in until you reactivate them. An existing session stays valid until its access token expires (24 hours by default). Their chat history is kept.`
+            : ''
+        }
+        confirmLabel="Deactivate member"
+        loading={deactivating}
+        onConfirm={() => void handleDeactivate()}
+        onCancel={() => {
+          if (!deactivating) setPendingDeactivate(null)
+        }}
+      />
+    </div>
+  )
+}
