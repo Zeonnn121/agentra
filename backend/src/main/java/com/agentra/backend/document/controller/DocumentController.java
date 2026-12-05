@@ -29,7 +29,7 @@ public class DocumentController {
         this.documentService = documentService;
     }
 
-    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = {"", "/upload"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<DocumentResponse> uploadDocument(
             @AuthenticationPrincipal AuthenticatedUser currentUser,
             @RequestParam("file") MultipartFile file
@@ -47,6 +47,14 @@ public class DocumentController {
             @AuthenticationPrincipal AuthenticatedUser currentUser
     ) {
         return ResponseEntity.ok(documentService.listCompanyDocuments(currentUser.companyId()));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<DocumentResponse> getDocument(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id
+    ) {
+        return ResponseEntity.ok(documentService.getDocument(currentUser.companyId(), id));
     }
 
     @DeleteMapping("/{id}")

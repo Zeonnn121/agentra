@@ -58,6 +58,7 @@ public class DocumentService {
             );
         }
 
+        String fileType = resolveFileType(contentType);
         UUID documentId = UUID.randomUUID();
         String safeFileName = sanitizeFileName(originalName);
         String storagePath = companyId + "/" + documentId + "_" + safeFileName;
@@ -77,6 +78,7 @@ public class DocumentService {
                 uploadedBy,
                 originalName.trim(),
                 contentType,
+                fileType,
                 file.getSize(),
                 storagePath,
                 DocumentStatus.UPLOADED
@@ -86,7 +88,6 @@ public class DocumentService {
             Document saved = documentRepository.save(document);
             return DocumentResponse.from(saved);
         } catch (RuntimeException ex) {
-            // Roll back the uploaded file if DB save fails
             try {
                 storageService.deleteFile(storagePath);
             } catch (RuntimeException ignored) {
@@ -101,6 +102,13 @@ public class DocumentService {
                 .stream()
                 .map(DocumentResponse::from)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public DocumentResponse getDocument(UUID companyId, UUID documentId) {
+        Document document = documentRepository.findByIdAndCompanyId(documentId, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Document not found with id: " + documentId));
+        return DocumentResponse.from(document);
     }
 
     @Transactional
@@ -124,6 +132,14 @@ public class DocumentService {
             return "application/pdf";
         }
         return providedContentType != null ? providedContentType.toLowerCase() : "application/octet-stream";
+    }
+
+    private String resolveFileType(String contentType) {
+        return switch (contentType) {
+            case "application/pdf" -> "PDF";
+            case "text/markdown" -> "MD";
+            default -> "TXT";
+        };
     }
 
     private String sanitizeFileName(String fileName) {

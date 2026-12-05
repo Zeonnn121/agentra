@@ -12,9 +12,11 @@ public record DocumentResponse(
         UUID uploadedBy,
         String fileName,
         String contentType,
+        String fileType,
         long fileSize,
         String storagePath,
         DocumentStatus status,
+        String errorMessage,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt
 ) {
@@ -25,9 +27,11 @@ public record DocumentResponse(
                 doc.getUploadedBy(),
                 doc.getFileName(),
                 doc.getContentType(),
+                doc.getFileType(),
                 doc.getFileSize(),
                 doc.getStoragePath(),
                 doc.getStatus(),
+                doc.getErrorMessage(),
                 doc.getCreatedAt(),
                 doc.getUpdatedAt()
         );

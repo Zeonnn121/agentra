@@ -33,6 +33,9 @@ public class Document {
     @Column(name = "content_type", nullable = false)
     private String contentType;
 
+    @Column(name = "file_type", nullable = false)
+    private String fileType;
+
     @Column(name = "file_size", nullable = false)
     private long fileSize;
 
@@ -42,6 +45,9 @@ public class Document {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     private DocumentStatus status;
+
+    @Column(name = "error_message", columnDefinition = "TEXT")
+    private String errorMessage;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -58,6 +64,7 @@ public class Document {
             UUID uploadedBy,
             String fileName,
             String contentType,
+            String fileType,
             long fileSize,
             String storagePath,
             DocumentStatus status
@@ -67,6 +74,7 @@ public class Document {
         this.uploadedBy = uploadedBy;
         this.fileName = fileName;
         this.contentType = contentType;
+        this.fileType = fileType;
         this.fileSize = fileSize;
         this.storagePath = storagePath;
         this.status = status;
@@ -104,6 +112,10 @@ public class Document {
         return contentType;
     }
 
+    public String getFileType() {
+        return fileType;
+    }
+
     public long getFileSize() {
         return fileSize;
     }
@@ -118,6 +130,14 @@ public class Document {
 
     public void setStatus(DocumentStatus status) {
         this.status = status;
+    }
+
+    public String getErrorMessage() {
+        return errorMessage;
+    }
+
+    public void setErrorMessage(String errorMessage) {
+        this.errorMessage = errorMessage;
     }
 
     public OffsetDateTime getCreatedAt() {
