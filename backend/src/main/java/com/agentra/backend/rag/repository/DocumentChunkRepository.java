@@ -4,7 +4,10 @@ import com.agentra.backend.rag.dto.TextChunk;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-
+import com.agentra.backend.rag.dto.RetrievedChunk;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.transaction.annotation.Transactional;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.List;
@@ -14,7 +17,7 @@ import java.util.UUID;
 public class DocumentChunkRepository {
 
     private final JdbcTemplate jdbcTemplate;
-
+    private static final Logger log = LoggerFactory.getLogger(DocumentChunkRepository.class);
     public DocumentChunkRepository(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
@@ -63,7 +66,61 @@ public class DocumentChunkRepository {
             }
         });
     }
+    @Transactional(readOnly = true)
+    public List<RetrievedChunk> findSimilarChunks(
+            UUID companyId,
+            float[] queryEmbedding,
+            int topK,
+            double similarityThreshold
+    ) {
+        // Ensures HNSW continues scanning when filtering by company_id in multi-tenant tables (pgvector 0.8+)
+        try {
+            jdbcTemplate.execute("SET LOCAL hnsw.iterative_scan = relaxed_order");
+        } catch (Exception ex) {
+            log.debug("Could not set hnsw.iterative_scan (older pgvector version?): {}", ex.getMessage());
+        }
 
+        String vectorLiteral = toPgVectorLiteral(queryEmbedding);
+
+        String sql = """
+                SELECT
+                    c.id,
+                    c.document_id,
+                    d.file_name,
+                    c.chunk_index,
+                    COALESCE((c.metadata->>'pageNumber')::integer, 1) AS page_number,
+                    c.content,
+                    1 - (c.embedding <=> CAST(? AS vector)) AS similarity
+                FROM document_chunks c
+                INNER JOIN documents d
+                    ON d.id = c.document_id
+                   AND d.company_id = c.company_id
+                WHERE c.company_id = ?
+                  AND d.status = 'COMPLETED'
+                  AND (1 - (c.embedding <=> CAST(? AS vector))) >= ?
+                ORDER BY c.embedding <=> CAST(? AS vector) ASC
+                LIMIT ?
+                """;
+
+        return jdbcTemplate.query(
+                sql,
+                (rs, rowNum) -> new RetrievedChunk(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("document_id", UUID.class),
+                        rs.getString("file_name"),
+                        rs.getInt("chunk_index"),
+                        rs.getInt("page_number"),
+                        rs.getString("content"),
+                        rs.getDouble("similarity")
+                ),
+                vectorLiteral,
+                companyId,
+                vectorLiteral,
+                similarityThreshold,
+                vectorLiteral,
+                topK
+        );
+    }
     public static String toPgVectorLiteral(float[] vector) {
         StringBuilder sb = new StringBuilder(vector.length * 10);
         sb.append('[');
