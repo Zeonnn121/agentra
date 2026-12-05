@@ -65,4 +65,12 @@ public class DocumentController {
         documentService.deleteDocument(currentUser.companyId(), id);
         return ResponseEntity.noContent().build();
     }
+    @PostMapping("/{id}/reprocess")
+    public ResponseEntity<DocumentResponse> reprocessDocument(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id
+    ) {
+        DocumentResponse response = documentService.reprocessDocument(currentUser.companyId(), id);
+        return ResponseEntity.accepted().body(response);
+    }
 }

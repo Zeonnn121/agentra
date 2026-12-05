@@ -5,8 +5,11 @@ import com.agentra.backend.document.dto.DocumentResponse;
 import com.agentra.backend.document.entity.Document;
 import com.agentra.backend.document.entity.DocumentStatus;
 import com.agentra.backend.document.repository.DocumentRepository;
+import com.agentra.backend.rag.service.DocumentIngestionService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -27,13 +30,16 @@ public class DocumentService {
 
     private final DocumentRepository documentRepository;
     private final SupabaseStorageService storageService;
+    private final DocumentIngestionService ingestionService;
 
     public DocumentService(
             DocumentRepository documentRepository,
-            SupabaseStorageService storageService
+            SupabaseStorageService storageService,
+            DocumentIngestionService ingestionService
     ) {
         this.documentRepository = documentRepository;
         this.storageService = storageService;
+        this.ingestionService = ingestionService;
     }
 
     @Transactional
@@ -86,6 +92,7 @@ public class DocumentService {
 
         try {
             Document saved = documentRepository.save(document);
+            triggerIngestionAfterCommit(companyId, saved.getId());
             return DocumentResponse.from(saved);
         } catch (RuntimeException ex) {
             try {
@@ -112,12 +119,43 @@ public class DocumentService {
     }
 
     @Transactional
+    public DocumentResponse reprocessDocument(UUID companyId, UUID documentId) {
+        Document document = documentRepository.findByIdAndCompanyId(documentId, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Document not found with id: " + documentId));
+
+        if (document.getStatus() == DocumentStatus.PROCESSING) {
+            throw new IllegalArgumentException("Document is already being processed.");
+        }
+
+        document.setStatus(DocumentStatus.UPLOADED);
+        document.setErrorMessage(null);
+        Document saved = documentRepository.save(document);
+
+        triggerIngestionAfterCommit(companyId, saved.getId());
+        return DocumentResponse.from(saved);
+    }
+
+    @Transactional
     public void deleteDocument(UUID companyId, UUID documentId) {
         Document document = documentRepository.findByIdAndCompanyId(documentId, companyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found with id: " + documentId));
 
         storageService.deleteFile(document.getStoragePath());
+        // ON DELETE CASCADE on document_chunks automatically removes all chunks for this document
         documentRepository.delete(document);
+    }
+
+    private void triggerIngestionAfterCommit(UUID companyId, UUID documentId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    ingestionService.ingestDocumentAsync(companyId, documentId);
+                }
+            });
+        } else {
+            ingestionService.ingestDocumentAsync(companyId, documentId);
+        }
     }
 
     private String resolveContentType(String fileName, String providedContentType) {

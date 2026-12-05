@@ -48,13 +48,19 @@ public class SupabaseStorageService {
 
     public byte[] downloadFile(String storagePath) {
         try {
-            return restClient.get()
+            byte[] data = restClient.get()
                     .uri("/storage/v1/object/{bucket}/" + storagePath, bucket)
                     .retrieve()
                     .body(byte[].class);
+
+            if (data == null || data.length == 0) {
+                throw new IllegalStateException("Downloaded file from Supabase Storage is empty: " + storagePath);
+            }
+            return data;
         } catch (RestClientResponseException ex) {
             throw new IllegalStateException(
-                    "Supabase Storage download failed (" + ex.getStatusCode() + "): " + ex.getResponseBodyAsString(),
+                    "Failed to download file from Supabase Storage (" + ex.getStatusCode() + "): "
+                            + ex.getResponseBodyAsString(),
                     ex
             );
         }
