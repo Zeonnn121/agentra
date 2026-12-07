@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Bot, Info, RotateCcw, Save, ShieldCheck } from 'lucide-react'
+import { Bot, Copy, Info, RotateCcw, Save, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { api, ApiError, describeApiError } from '../lib/api'
@@ -91,6 +91,17 @@ export function AgentSettingsPage() {
     setSystemPrompt(initialPrompt)
     setSaveError(null)
     setFieldErrors({})
+  }
+
+  const handleCopyEmbedKey = async () => {
+    if (!agent?.embedKey) return
+
+    try {
+      await navigator.clipboard.writeText(agent.embedKey)
+      toast.success('Embed key copied')
+    } catch {
+      toast.error('Could not copy embed key', 'Select and copy the key manually.')
+    }
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -312,6 +323,23 @@ export function AgentSettingsPage() {
                 <dt className="text-slate-500">Agent ID</dt>
                 <dd className="max-w-[12rem] truncate font-mono text-xs text-slate-700" title={agent?.id}>
                   {agent?.id ?? 'Not created yet'}
+                </dd>
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-slate-500">Embed key</dt>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={!agent?.embedKey}
+                    onClick={() => void handleCopyEmbedKey()}
+                    icon={<Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                  >
+                    Copy
+                  </Button>
+                </div>
+                <dd className="break-all rounded-lg bg-slate-50 px-2.5 py-2 font-mono text-xs text-slate-700">
+                  {agent?.embedKey ?? 'Not created yet'}
                 </dd>
               </div>
               <div className="flex items-start justify-between gap-3">

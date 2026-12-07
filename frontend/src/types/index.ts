@@ -110,6 +110,8 @@ export interface AgentSummary {
   id: string
   name: string
   isActive: boolean
+  embedKey: string
+  allowedOrigins: string
   /** Not returned by the current backend summary, but forward compatible. */
   systemPrompt?: string
 }

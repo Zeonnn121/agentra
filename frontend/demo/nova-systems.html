@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nova Systems — Company Portal</title>
+  <style>
+    :root { --dark:#1c1917; --accent:#ea580c; --accent-dark:#c2410c; --tint:#fff7ed; --tint-text:#9a3412; --tint-border:#fed7aa; --light-text:#fdba74; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { background: #f8fafc; color: #0f172a; min-height: 100vh; }
+    header { background: var(--dark); color: #fff; padding: 18px 40px; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+    header span { font-size: 13px; color: var(--light-text); }
+    main { max-width: 900px; margin: 60px auto; padding: 0 24px; }
+    .hero { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 40px; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05); }
+    .hero h2 { font-size: 28px; margin-bottom: 12px; }
+    .hero p { color: #475569; line-height: 1.6; margin-bottom: 20px; }
+    .hint { display: inline-block; background: var(--tint); color: var(--tint-text); padding: 8px 14px; border-radius: 8px; font-size: 14px; font-weight: 500; }
+
+    #agentra-launcher {
+      position: fixed; bottom: 24px; right: 24px; z-index: 9999;
+      background: var(--accent); color: #fff; border: none; border-radius: 999px;
+      padding: 14px 20px; font-size: 15px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25); transition: transform 0.15s ease;
+    }
+    #agentra-launcher:hover { transform: translateY(-2px); background: var(--accent-dark); }
+
+    #agentra-widget {
+      position: fixed; bottom: 86px; right: 24px; z-index: 9999;
+      width: 390px; max-width: calc(100vw - 32px); height: 560px; max-height: calc(100vh - 110px);
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 16px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+      display: none; flex-direction: column; overflow: hidden;
+    }
+    #agentra-widget.open { display: flex; }
+    .widget-header { background: var(--dark); color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+    .widget-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; }
+    .status-dot.online { background: #22c55e; }
+    .status-dot.offline { background: #ef4444; }
+    .close-btn { background: transparent; border: none; color: var(--light-text); font-size: 20px; cursor: pointer; line-height: 1; }
+    .close-btn:hover { color: #fff; }
+    .widget-messages { flex: 1; padding: 16px; overflow-y: auto; background: #f8fafc; display: flex; flex-direction: column; gap: 12px; }
+    .msg { max-width: 88%; padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5; word-wrap: break-word; }
+    .msg.user { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+    .msg.bot { align-self: flex-start; background: #fff; color: #0f172a; border: 1px solid #e2e8f0; border-bottom-left-radius: 4px; }
+    .msg.bot ul { margin: 6px 0 6px 18px; }
+    .msg.bot li { margin-bottom: 4px; }
+    .sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #f1f5f9; }
+    .source-chip { font-size: 11px; background: var(--tint); color: var(--tint-text); padding: 3px 8px; border-radius: 999px; border: 1px solid var(--tint-border); }
+    .badge { display: inline-block; font-size: 10px; font-weight: 600; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; margin-bottom: 6px; }
+    .badge.grounded { background: #dcfce7; color: #166534; }
+    .badge.ungrounded { background: #fef3c7; color: #92400e; }
+    .widget-form { display: flex; gap: 8px; padding: 12px; background: #fff; border-top: 1px solid #e2e8f0; }
+    .widget-form input { flex: 1; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; outline: none; }
+    .widget-form input:focus { border-color: var(--accent); }
+    .widget-form button { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 0 16px; font-weight: 600; cursor: pointer; }
+    .widget-form button:disabled { background: #94a3b8; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Nova Systems</h1>
+    <span>External Company Website Demo</span>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h2>Welcome to Nova Systems</h2>
+      <p>
+        This standalone page simulates the Nova Systems website. It connects directly to Nova Systems's
+        isolated Agentra knowledge base and Gemini configuration using its public embed key.
+      </p>
+      <div class="hint">Click "Ask Nova Systems AI" in the bottom-right corner to test the embedded bot.</div>
+    </div>
+  </main>
+
+  <button id="agentra-launcher" type="button">Ask Nova Systems AI</button>
+
+  <div id="agentra-widget">
+    <div class="widget-header">
+      <div class="widget-title">
+        <span id="status-dot" class="status-dot"></span>
+        <span id="agent-name">Loading Agent...</span>
+      </div>
+      <button id="close-widget" class="close-btn" type="button">&times;</button>
+    </div>
+    <div id="messages" class="widget-messages"></div>
+    <form id="chat-form" class="widget-form">
+      <input id="chat-input" type="text" placeholder="Ask about Nova Systems documents..." autocomplete="off" />
+      <button id="send-btn" type="submit">Send</button>
+    </form>
+  </div>
+
+  <script>
+    const AGENTRA_API = "http://localhost:8080";
+    // TODO: replace with Nova Systems's public embed key from the Agentra dashboard
+    const EMBED_KEY = "ag_pub_763adce065f524d6ee54a09cef06713cef1e889619e1331c";
+    const COMPANY_NAME = "Nova Systems";
+
+    const launcher = document.getElementById("agentra-launcher");
+    const widget = document.getElementById("agentra-widget");
+    const closeBtn = document.getElementById("close-widget");
+    const agentNameEl = document.getElementById("agent-name");
+    const statusDot = document.getElementById("status-dot");
+    const messagesEl = document.getElementById("messages");
+    const form = document.getElementById("chat-form");
+    const input = document.getElementById("chat-input");
+    const sendBtn = document.getElementById("send-btn");
+
+    let initialized = false;
+    let isAgentActive = false;
+
+    launcher.addEventListener("click", () => {
+      widget.classList.toggle("open");
+      if (widget.classList.contains("open")) {
+        if (!initialized) loadWidgetConfig();
+        input.focus();
+      }
+    });
+
+    closeBtn.addEventListener("click", () => widget.classList.remove("open"));
+
+    async function loadWidgetConfig() {
+      initialized = true;
+      try {
+        const res = await fetch(`${AGENTRA_API}/api/widget/${EMBED_KEY}/config`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Failed to load widget config.");
+
+        agentNameEl.textContent = data.agentName || "AI Assistant";
+        launcher.textContent = `Ask ${data.agentName || "AI"}`;
+        isAgentActive = Boolean(data.active);
+
+        if (isAgentActive) {
+          statusDot.classList.add("online");
+          appendBotMessage(`Hi! I'm **${data.agentName}**. Ask me anything from ${COMPANY_NAME}'s uploaded documents.`);
+        } else {
+          statusDot.classList.add("offline");
+          input.disabled = true;
+          sendBtn.disabled = true;
+          appendBotMessage("This assistant is currently inactive. Please contact your Company Admin.");
+        }
+      } catch (err) {
+        statusDot.classList.add("offline");
+        agentNameEl.textContent = "Connection Error";
+        appendBotMessage(`Could not connect to Agentra backend: ${err.message}`);
+      }
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text || !isAgentActive) return;
+
+      appendUserMessage(text);
+      input.value = "";
+      setLoading(true);
+      const typingEl = appendBotMessage("Thinking...");
+
+      try {
+        const res = await fetch(`${AGENTRA_API}/api/widget/${EMBED_KEY}/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text })
+        });
+        const data = await res.json();
+        typingEl.remove();
+
+        if (!res.ok) {
+          appendBotMessage(`Error (${res.status}): ${data.message || "Request failed."}`);
+          return;
+        }
+        appendBotMessage(data.reply, { grounded: data.grounded, sources: data.sources || [] });
+      } catch (err) {
+        typingEl.remove();
+        appendBotMessage(`Network error: ${err.message}`);
+      } finally {
+        setLoading(false);
+        input.focus();
+      }
+    });
+
+    function setLoading(loading) {
+      input.disabled = loading;
+      sendBtn.disabled = loading;
+      sendBtn.textContent = loading ? "..." : "Send";
+    }
+
+    function appendUserMessage(text) {
+      const div = document.createElement("div");
+      div.className = "msg user";
+      div.textContent = text;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function appendBotMessage(markdownText, meta = null) {
+      const div = document.createElement("div");
+      div.className = "msg bot";
+      let html = "";
+      if (meta) {
+        html += meta.grounded
+          ? `<div class="badge grounded">Grounded in Docs</div>`
+          : `<div class="badge ungrounded">No Doc Match</div>`;
+      }
+      html += renderSimpleMarkdown(markdownText);
+      if (meta && meta.sources.length > 0) {
+        html += `<div class="sources">` + meta.sources.map(s =>
+          `<span class="source-chip">${escapeHtml(s.fileName)} · p. ${s.pageNumber} (${Math.round(s.similarityScore * 100)}%)</span>`
+        ).join("") + `</div>`;
+      }
+      div.innerHTML = html;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return div;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function renderSimpleMarkdown(text) {
+      const lines = escapeHtml(text || "").split("\n");
+      let html = "";
+      let inList = false;
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith("* ") || trimmed.startsWith("- ")) {
+          if (!inList) { html += "<ul>"; inList = true; }
+          html += `<li>${formatInline(trimmed.slice(2))}</li>`;
+        } else {
+          if (inList) { html += "</ul>"; inList = false; }
+          html += trimmed ? `<p style="margin-bottom:6px;">${formatInline(trimmed)}</p>` : "";
+        }
+      }
+      if (inList) html += "</ul>";
+      return html;
+    }
+
+    function formatInline(str) {
+      return str.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    }
+  </script>
+</body>
+</html>
