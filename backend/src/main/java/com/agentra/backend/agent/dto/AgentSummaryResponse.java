@@ -7,13 +7,17 @@ import java.util.UUID;
 public record AgentSummaryResponse(
         UUID id,
         String name,
-        boolean isActive
+        boolean isActive,
+        String embedKey,
+        String allowedOrigins
 ) {
     public static AgentSummaryResponse from(Agent agent) {
         return new AgentSummaryResponse(
                 agent.getId(),
                 agent.getName(),
-                agent.isActive()
+                agent.isActive(),
+                agent.getEmbedKey(),
+                agent.getAllowedOrigins()
         );
     }
 }

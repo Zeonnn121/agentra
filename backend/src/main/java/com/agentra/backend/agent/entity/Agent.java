@@ -12,11 +12,18 @@ import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
-
+import java.security.SecureRandom;
+import java.util.HexFormat;
 @Entity
 @Table(name = "agents")
 public class Agent {
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
+    @Column(name = "embed_key", nullable = false, unique = true, length = 64)
+    private String embedKey;
+
+    @Column(name = "allowed_origins", columnDefinition = "TEXT")
+    private String allowedOrigins;
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", updatable = false, nullable = false)
@@ -50,11 +57,21 @@ public class Agent {
         this.isActive = isActive;
     }
 
+
     @PrePersist
     protected void onCreate() {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         this.createdAt = now;
         this.updatedAt = now;
+        if (this.embedKey == null || this.embedKey.isBlank()) {
+            this.embedKey = generateEmbedKey();
+        }
+    }
+
+    public static String generateEmbedKey() {
+        byte[] bytes = new byte[24];
+        SECURE_RANDOM.nextBytes(bytes);
+        return "ag_pub_" + HexFormat.of().formatHex(bytes);
     }
 
     @PreUpdate
@@ -116,5 +133,21 @@ public class Agent {
 
     public void setUpdatedAt(OffsetDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public String getEmbedKey() {
+        return embedKey;
+    }
+
+    public void setEmbedKey(String embedKey) {
+        this.embedKey = embedKey;
+    }
+
+    public String getAllowedOrigins() {
+        return allowedOrigins;
+    }
+
+    public void setAllowedOrigins(String allowedOrigins) {
+        this.allowedOrigins = allowedOrigins;
     }
 }

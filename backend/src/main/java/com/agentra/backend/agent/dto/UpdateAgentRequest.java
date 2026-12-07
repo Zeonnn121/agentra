@@ -14,6 +14,9 @@ public record UpdateAgentRequest(
         String systemPrompt,
 
         @NotNull(message = "isActive flag is required.")
-        Boolean isActive
+        Boolean isActive,
+
+        @Size(max = 2000, message = "Allowed origins must not exceed 2000 characters.")
+        String allowedOrigins
 ) {
 }

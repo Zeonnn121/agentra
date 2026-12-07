@@ -1,6 +1,7 @@
 package com.agentra.backend.security;
 
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -12,14 +13,13 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.util.List;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 
 @Configuration
 @EnableWebSecurity
@@ -28,6 +28,7 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final List<String> allowedOrigins;
+
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter,
             @Value("${agentra.cors.allowed-origins:http://localhost:3000,http://localhost:5173}")
@@ -36,25 +37,37 @@ public class SecurityConfig {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.allowedOrigins = allowedOrigins;
     }
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(
+        // Public embeddable widget endpoints (domain whitelist enforced per-tenant in WidgetService)
+        CorsConfiguration widgetConfig = new CorsConfiguration();
+        widgetConfig.setAllowedOriginPatterns(List.of("*"));
+        widgetConfig.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+        widgetConfig.setAllowedHeaders(List.of("Content-Type", "Accept", "Origin"));
+        widgetConfig.setAllowCredentials(false);
+        widgetConfig.setMaxAge(3600L);
+
+        // Authenticated Agentra admin dashboard endpoints
+        CorsConfiguration dashboardConfig = new CorsConfiguration();
+        dashboardConfig.setAllowedOrigins(
                 allowedOrigins.stream()
                         .map(String::trim)
                         .filter(origin -> !origin.isEmpty())
                         .toList()
         );
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"));
-        config.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
-        config.setAllowCredentials(true);
-        config.setMaxAge(3600L);
+        dashboardConfig.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        dashboardConfig.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"));
+        dashboardConfig.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
+        dashboardConfig.setAllowCredentials(true);
+        dashboardConfig.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", config);
+        source.registerCorsConfiguration("/api/widget/**", widgetConfig);
+        source.registerCorsConfiguration("/**", dashboardConfig);
         return source;
     }
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
@@ -87,6 +100,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/super-admin/login").permitAll()
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/api/widget/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/companies").hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/companies/me").hasRole("COMPANY_ADMIN")
                         .requestMatchers("/api/ai-config/**").hasRole("COMPANY_ADMIN")

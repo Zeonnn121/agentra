@@ -50,6 +50,11 @@ public class AgentService {
         agent.setSystemPrompt(request.systemPrompt().trim());
         agent.setActive(request.isActive());
 
+        if (request.allowedOrigins() != null) {
+            String trimmed = request.allowedOrigins().trim();
+            agent.setAllowedOrigins(trimmed.isEmpty() ? null : trimmed);
+        }
+
         Agent saved = agentRepository.save(agent);
         return AgentSummaryResponse.from(saved);
     }

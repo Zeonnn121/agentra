@@ -11,6 +11,6 @@ import java.util.UUID;
 public interface AgentRepository extends JpaRepository<Agent, UUID> {
 
     Optional<Agent> findByCompanyId(UUID companyId);
-
+    Optional<Agent> findByEmbedKey(String embedKey);
     boolean existsByCompanyId(UUID companyId);
 }
