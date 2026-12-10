@@ -6,6 +6,7 @@ import com.agentra.backend.widget.dto.WidgetConfigResponse;
 import com.agentra.backend.widget.service.WidgetService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,8 +37,9 @@ public class WidgetController {
     public ResponseEntity<WidgetChatResponse> chat(
             @PathVariable String embedKey,
             @RequestHeader(value = "Origin", required = false) String origin,
+            Authentication authentication,
             @Valid @RequestBody ChatRequest request
     ) {
-        return ResponseEntity.ok(widgetService.chat(embedKey, origin, request));
+        return ResponseEntity.ok(widgetService.chat(embedKey, origin,authentication, request));
     }
 }

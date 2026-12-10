@@ -43,6 +43,7 @@ public class SecurityConfig {
         // Public embeddable widget endpoints (domain whitelist enforced per-tenant in WidgetService)
         CorsConfiguration widgetConfig = new CorsConfiguration();
         widgetConfig.setAllowedOriginPatterns(List.of("*"));
+        widgetConfig.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin"));
         widgetConfig.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
         widgetConfig.setAllowedHeaders(List.of("Content-Type", "Accept", "Origin"));
         widgetConfig.setAllowCredentials(false);

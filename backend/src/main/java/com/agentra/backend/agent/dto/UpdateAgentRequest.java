@@ -2,6 +2,7 @@ package com.agentra.backend.agent.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record UpdateAgentRequest(
@@ -17,6 +18,13 @@ public record UpdateAgentRequest(
         Boolean isActive,
 
         @Size(max = 2000, message = "Allowed origins must not exceed 2000 characters.")
-        String allowedOrigins
+        String allowedOrigins,
+
+        @Pattern(
+                regexp = "^(PUBLIC|EMPLOYEE_ONLY|HYBRID)$",
+                flags = Pattern.Flag.CASE_INSENSITIVE,
+                message = "authMode must be PUBLIC, EMPLOYEE_ONLY, or HYBRID."
+        )
+        String authMode
 ) {
 }

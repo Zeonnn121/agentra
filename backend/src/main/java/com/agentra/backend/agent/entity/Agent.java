@@ -74,6 +74,17 @@ public class Agent {
         return "ag_pub_" + HexFormat.of().formatHex(bytes);
     }
 
+    @Column(name = "auth_mode", nullable = false, length = 24)
+    private String authMode = "PUBLIC";
+
+    public String getAuthMode() {
+        return authMode;
+    }
+
+    public void setAuthMode(String authMode) {
+        this.authMode = (authMode == null || authMode.isBlank()) ? "PUBLIC" : authMode;
+    }
+
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = OffsetDateTime.now(ZoneOffset.UTC);

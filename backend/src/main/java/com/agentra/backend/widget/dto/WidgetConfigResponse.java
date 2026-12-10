@@ -2,6 +2,7 @@ package com.agentra.backend.widget.dto;
 
 public record WidgetConfigResponse(
         String agentName,
-        boolean active
+        boolean active,
+        String authMode
 ) {
 }

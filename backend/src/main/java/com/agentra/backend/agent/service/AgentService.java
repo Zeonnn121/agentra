@@ -8,6 +8,7 @@ import com.agentra.backend.common.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -51,8 +52,12 @@ public class AgentService {
         agent.setActive(request.isActive());
 
         if (request.allowedOrigins() != null) {
-            String trimmed = request.allowedOrigins().trim();
-            agent.setAllowedOrigins(trimmed.isEmpty() ? null : trimmed);
+            String trimmedOrigins = request.allowedOrigins().trim();
+            agent.setAllowedOrigins(trimmedOrigins.isEmpty() ? null : trimmedOrigins);
+        }
+
+        if (request.authMode() != null && !request.authMode().isBlank()) {
+            agent.setAuthMode(request.authMode().trim().toUpperCase(Locale.ROOT));
         }
 
         Agent saved = agentRepository.save(agent);
