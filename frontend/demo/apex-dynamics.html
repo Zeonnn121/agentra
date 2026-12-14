@@ -56,6 +56,43 @@
     .widget-form input:focus { border-color: var(--accent); }
     .widget-form button { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 0 16px; font-weight: 600; cursor: pointer; }
     .widget-form button:disabled { background: #94a3b8; cursor: not-allowed; }
+    .widget-auth-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0;
+      font-size: 12px; color: #334155;
+    }
+    .auth-status { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .auth-role-pill {
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+      padding: 2px 6px; border-radius: 999px; background: #e2e8f0; color: #334155; flex-shrink: 0;
+    }
+    .auth-role-pill.signed-in { background: var(--tint); color: var(--tint-text); }
+    .auth-toggle-btn {
+      background: #fff; border: 1px solid #cbd5e1; color: #0f172a; border-radius: 6px;
+      padding: 4px 10px; font-size: 11px; font-weight: 600; cursor: pointer; flex-shrink: 0;
+    }
+    .auth-toggle-btn:hover { background: #f8fafc; border-color: #94a3b8; }
+    .widget-login {
+      display: none; flex-direction: column; gap: 8px;
+      padding: 12px 14px; background: #fff; border-bottom: 1px solid #e2e8f0;
+    }
+    .widget-login.open { display: flex; }
+    .widget-login input {
+      width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 13px; outline: none;
+    }
+    .widget-login input:focus { border-color: var(--accent); }
+    .widget-login-actions { display: flex; gap: 8px; }
+    .widget-login-submit {
+      flex: 1; background: var(--accent); color: #fff; border: none; border-radius: 7px;
+      padding: 8px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .widget-login-submit:disabled { background: #94a3b8; cursor: not-allowed; }
+    .widget-login-cancel {
+      background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 7px;
+      padding: 8px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .widget-login-error { font-size: 12px; color: #dc2626; line-height: 1.4; display: none; }
+    .widget-login-error.show { display: block; }
   </style>
 </head>
 <body>
@@ -86,6 +123,22 @@
       </div>
       <button id="close-widget" class="close-btn" type="button">&times;</button>
     </div>
+    <div class="widget-auth-bar">
+      <div class="auth-status">
+        <span id="auth-role-pill" class="auth-role-pill">Visitor</span>
+        <span id="auth-user-label">Public docs only</span>
+      </div>
+      <button id="auth-toggle-btn" class="auth-toggle-btn" type="button">Sign in</button>
+    </div>
+    <form id="login-form" class="widget-login">
+      <input id="login-email" type="email" placeholder="Work email (employee or admin)" required autocomplete="email" />
+      <input id="login-password" type="password" placeholder="Password" required autocomplete="current-password" />
+      <div id="login-error" class="widget-login-error"></div>
+      <div class="widget-login-actions">
+        <button id="login-submit" class="widget-login-submit" type="submit">Sign in</button>
+        <button id="login-cancel" class="widget-login-cancel" type="button">Cancel</button>
+      </div>
+    </form>
     <div id="messages" class="widget-messages"></div>
     <form id="chat-form" class="widget-form">
       <input id="chat-input" type="text" placeholder="Ask about Apex Dynamics documents..." autocomplete="off" />
@@ -108,9 +161,117 @@
     const form = document.getElementById("chat-form");
     const input = document.getElementById("chat-input");
     const sendBtn = document.getElementById("send-btn");
+    const authRolePill = document.getElementById("auth-role-pill");
+    const authUserLabel = document.getElementById("auth-user-label");
+    const authToggleBtn = document.getElementById("auth-toggle-btn");
+    const loginForm = document.getElementById("login-form");
+    const loginEmail = document.getElementById("login-email");
+    const loginPassword = document.getElementById("login-password");
+    const loginSubmit = document.getElementById("login-submit");
+    const loginCancel = document.getElementById("login-cancel");
+    const loginError = document.getElementById("login-error");
 
+    const SESSION_KEY = `agentra.widget.auth.${EMBED_KEY}`;
     let initialized = false;
     let isAgentActive = false;
+    let authMode = "HYBRID";
+    let authToken = null;
+    let authUser = null;
+
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
+      if (saved && saved.token && saved.user) {
+        authToken = saved.token;
+        authUser = saved.user;
+      }
+    } catch (_) {}
+
+    function renderAuthState() {
+      if (authToken && authUser) {
+        authRolePill.textContent = authUser.role;
+        authRolePill.classList.add("signed-in");
+        authUserLabel.textContent = authUser.department
+          ? `${authUser.name} · ${authUser.department}`
+          : authUser.name;
+        authToggleBtn.textContent = "Sign out";
+        loginForm.classList.remove("open");
+      } else {
+        authRolePill.textContent = "Visitor";
+        authRolePill.classList.remove("signed-in");
+        authUserLabel.textContent = authMode === "EMPLOYEE_ONLY" ? "Sign-in required" : "Public docs only";
+        authToggleBtn.textContent = "Sign in";
+      }
+
+      const blockedByAuth = authMode === "EMPLOYEE_ONLY" && !authToken;
+      if (isAgentActive) {
+        input.disabled = blockedByAuth;
+        sendBtn.disabled = blockedByAuth;
+        input.placeholder = blockedByAuth
+          ? "Sign in above to chat..."
+          : `Ask about ${COMPANY_NAME} documents...`;
+      }
+    }
+
+    authToggleBtn.addEventListener("click", () => {
+      if (authToken) {
+        authToken = null;
+        authUser = null;
+        try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+        renderAuthState();
+        appendBotMessage("Signed out. You are now chatting as a **Visitor** (Public docs only).");
+        if (authMode === "EMPLOYEE_ONLY") loginForm.classList.add("open");
+      } else {
+        loginError.classList.remove("show");
+        loginForm.classList.toggle("open");
+        if (loginForm.classList.contains("open")) loginEmail.focus();
+      }
+    });
+
+    loginCancel.addEventListener("click", () => {
+      loginForm.classList.remove("open");
+      loginError.classList.remove("show");
+    });
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      loginError.classList.remove("show");
+      loginSubmit.disabled = true;
+      loginSubmit.textContent = "Signing in...";
+
+      try {
+        const res = await fetch(`${AGENTRA_API}/api/widget/${EMBED_KEY}/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: loginEmail.value.trim(),
+            password: loginPassword.value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || `Sign-in failed (${res.status}).`);
+
+        authToken = data.accessToken;
+        authUser = data.user;
+        try {
+          sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: authToken, user: authUser }));
+        } catch (_) {}
+
+        loginPassword.value = "";
+        renderAuthState();
+        appendBotMessage(
+          `Signed in as **${authUser.name}** (${authUser.role}${authUser.department ? ` · ${authUser.department}` : ""}).`
+        );
+        input.focus();
+      } catch (err) {
+        loginError.textContent = err.message;
+        loginError.classList.add("show");
+      } finally {
+        loginSubmit.disabled = false;
+        loginSubmit.textContent = "Sign in";
+      }
+    });
+
+    renderAuthState();
 
     launcher.addEventListener("click", () => {
       widget.classList.toggle("open");
@@ -132,10 +293,17 @@
         agentNameEl.textContent = data.agentName || "AI Assistant";
         launcher.textContent = `Ask ${data.agentName || "AI"}`;
         isAgentActive = Boolean(data.active);
+        authMode = data.authMode || "HYBRID";
+        renderAuthState();
 
         if (isAgentActive) {
           statusDot.classList.add("online");
-          appendBotMessage(`Hi! I'm **${data.agentName}**. Ask me anything from ${COMPANY_NAME}'s uploaded documents.`);
+          if (authMode === "EMPLOYEE_ONLY" && !authToken) {
+            loginForm.classList.add("open");
+            appendBotMessage(`Hi! I'm **${data.agentName}**. Please sign in with your company account to chat.`);
+          } else {
+            appendBotMessage(`Hi! I'm **${data.agentName}**. Ask me anything from ${COMPANY_NAME}'s uploaded documents.`);
+          }
         } else {
           statusDot.classList.add("offline");
           input.disabled = true;
@@ -160,15 +328,24 @@
       const typingEl = appendBotMessage("Thinking...");
 
       try {
+        const headers = { "Content-Type": "application/json" };
+        if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+
         const res = await fetch(`${AGENTRA_API}/api/widget/${EMBED_KEY}/chat`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({ message: text })
         });
         const data = await res.json();
         typingEl.remove();
 
         if (!res.ok) {
+          if (res.status === 401 && authToken) {
+            authToken = null;
+            authUser = null;
+            try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+            renderAuthState();
+          }
           appendBotMessage(`Error (${res.status}): ${data.message || "Request failed."}`);
           return;
         }
