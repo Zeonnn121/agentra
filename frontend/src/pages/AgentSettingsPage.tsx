@@ -8,7 +8,7 @@ import { Button } from '../components/Button'
 import { ErrorNotice, FormField, inputClass, textareaClass } from '../components/FormField'
 import { InlineLoader } from '../components/Spinner'
 import { PageHeader, SectionCard } from '../components/PageHeader'
-import type { AgentSummary } from '../types'
+import type { AgentAuthMode, AgentSummary } from '../types'
 
 function promptCacheKey(companyId: string | null): string {
   return `agentra.agentPrompt.${companyId ?? 'unknown'}`
@@ -27,6 +27,8 @@ export function AgentSettingsPage() {
   const [systemPrompt, setSystemPrompt] = useState('')
   const [initialPrompt, setInitialPrompt] = useState('')
   const [isActive, setIsActive] = useState(false)
+  const [authMode, setAuthMode] = useState<AgentAuthMode>('HYBRID')
+  const [allowedOrigins, setAllowedOrigins] = useState('')
   const [promptFromServer, setPromptFromServer] = useState(false)
 
   const [saving, setSaving] = useState(false)
@@ -56,6 +58,8 @@ export function AgentSettingsPage() {
       setAgent(summary)
       setName(summary.name)
       setIsActive(summary.isActive)
+      setAuthMode(summary.authMode ?? 'HYBRID')
+      setAllowedOrigins(summary.allowedOrigins ?? '')
       setSystemPrompt(prompt)
       setInitialPrompt(prompt)
       setPromptFromServer(serverPrompt.length > 0)
@@ -67,6 +71,8 @@ export function AgentSettingsPage() {
         setSystemPrompt('')
         setInitialPrompt('')
         setIsActive(false)
+        setAuthMode('HYBRID')
+        setAllowedOrigins('')
         setPromptFromServer(false)
       } else {
         setLoadError(describeApiError(error, 'Could not load the agent configuration.'))
@@ -83,11 +89,15 @@ export function AgentSettingsPage() {
   const isDirty =
     name !== (agent?.name ?? '') ||
     isActive !== (agent?.isActive ?? false) ||
+    authMode !== (agent?.authMode ?? 'HYBRID') ||
+    allowedOrigins !== (agent?.allowedOrigins ?? '') ||
     systemPrompt !== initialPrompt
 
   const handleReset = () => {
     setName(agent?.name ?? '')
     setIsActive(agent?.isActive ?? false)
+    setAuthMode(agent?.authMode ?? 'HYBRID')
+    setAllowedOrigins(agent?.allowedOrigins ?? '')
     setSystemPrompt(initialPrompt)
     setSaveError(null)
     setFieldErrors({})
@@ -113,6 +123,7 @@ export function AgentSettingsPage() {
 
     const trimmedName = name.trim()
     const trimmedPrompt = systemPrompt.trim()
+    const trimmedOrigins = allowedOrigins.trim()
     const nextErrors: Record<string, string> = {}
 
     if (trimmedName.length === 0) nextErrors.name = 'Agent name is required.'
@@ -121,6 +132,10 @@ export function AgentSettingsPage() {
     if (trimmedPrompt.length === 0) nextErrors.systemPrompt = 'System prompt is required.'
     else if (trimmedPrompt.length > 8000)
       nextErrors.systemPrompt = 'System prompt must not exceed 8000 characters.'
+
+    if (trimmedOrigins.length > 2000) {
+      nextErrors.allowedOrigins = 'Allowed origins must not exceed 2000 characters.'
+    }
 
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors)
@@ -134,11 +149,15 @@ export function AgentSettingsPage() {
         name: trimmedName,
         systemPrompt: trimmedPrompt,
         isActive,
+        authMode,
+        allowedOrigins: trimmedOrigins,
       })
 
       setAgent(updated)
       setName(updated.name)
       setIsActive(updated.isActive)
+      setAuthMode(updated.authMode ?? authMode)
+      setAllowedOrigins(updated.allowedOrigins ?? '')
       setSystemPrompt(trimmedPrompt)
       setInitialPrompt(trimmedPrompt)
       setPromptFromServer(true)
@@ -221,6 +240,49 @@ export function AgentSettingsPage() {
                   value={name}
                   maxLength={120}
                   onChange={(event) => setName(event.target.value)}
+                />
+              </FormField>
+
+              <FormField
+                id="agent-auth-mode"
+                label="Widget authentication mode"
+                error={fieldErrors.authMode}
+                hint={
+                  authMode === 'PUBLIC'
+                    ? 'Anyone can chat via the widget (anonymous visitors see Public documents only).'
+                    : authMode === 'EMPLOYEE_ONLY'
+                      ? 'Only signed-in company members can chat via the widget.'
+                      : 'Anonymous visitors see Public documents; signed-in members get role-based document access.'
+                }
+              >
+                <select
+                  id="agent-auth-mode"
+                  name="authMode"
+                  className={inputClass}
+                  value={authMode}
+                  onChange={(event) => setAuthMode(event.target.value as AgentAuthMode)}
+                >
+                  <option value="HYBRID">Hybrid (Anonymous + Authenticated)</option>
+                  <option value="PUBLIC">Public (Anonymous allowed)</option>
+                  <option value="EMPLOYEE_ONLY">Employee Only (Sign-in required)</option>
+                </select>
+              </FormField>
+
+              <FormField
+                id="agent-allowed-origins"
+                label="Allowed widget origins (optional)"
+                error={fieldErrors.allowedOrigins}
+                hint="Comma-separated origins (e.g. https://acme.example, http://localhost:3000). Leave blank to allow any origin."
+              >
+                <input
+                  id="agent-allowed-origins"
+                  name="allowedOrigins"
+                  type="text"
+                  className={inputClass}
+                  placeholder="https://acme.example"
+                  value={allowedOrigins}
+                  maxLength={2000}
+                  onChange={(event) => setAllowedOrigins(event.target.value)}
                 />
               </FormField>
             </div>

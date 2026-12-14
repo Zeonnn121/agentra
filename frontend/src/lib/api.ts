@@ -9,6 +9,7 @@ import type {
   CreateCompanyPayload,
   CreateTeamMemberPayload,
   DocumentRecord,
+  GoogleOAuthPayload,
   LoginResponse,
   RegisterAdminPayload,
   RegisterCompanyResponse,
@@ -16,8 +17,13 @@ import type {
   SuperAdminLoginResponse,
   TenantUserProfile,
   UpdateAgentPayload,
+  UpdateDocumentAccessPayload,
   UpdateTeamMemberPayload,
+  UpdateUserAccessPayload,
+  UploadDocumentOptions,
   UpsertAiConfigPayload,
+  WidgetChatResponse,
+  WidgetConfigResponse,
 } from '../types'
 
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080').replace(/\/+$/, '')
@@ -56,6 +62,10 @@ interface RequestOptions {
   body?: unknown
   formData?: FormData
   signal?: AbortSignal
+  /** Optional explicit bearer token (e.g. for widget endpoints). */
+  bearerToken?: string
+  /** Omit automatically attaching the workspace session token. */
+  omitAuthToken?: boolean
   /** Login endpoints should report bad credentials instead of triggering a redirect. */
   skipUnauthorizedHandling?: boolean
 }
@@ -72,7 +82,7 @@ function fallbackMessage(status: number): string {
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
+  const token = options.bearerToken ?? (options.omitAuthToken ? null : getToken())
   if (token) headers.Authorization = `Bearer ${token}`
 
   let body: BodyInit | undefined
@@ -150,6 +160,12 @@ export const api = {
         body: payload,
         skipUnauthorizedHandling: true,
       }),
+    googleLogin: (payload: GoogleOAuthPayload) =>
+      request<LoginResponse>('/api/auth/oauth/google', {
+        method: 'POST',
+        body: payload,
+        skipUnauthorizedHandling: true,
+      }),
     register: (payload: RegisterAdminPayload) =>
       request<RegisteredUser>('/api/auth/register', {
         method: 'POST',
@@ -165,6 +181,8 @@ export const api = {
       request<TenantUserProfile>('/api/users', { method: 'POST', body: payload }),
     update: (userId: string, payload: UpdateTeamMemberPayload) =>
       request<TenantUserProfile>(`/api/users/${userId}`, { method: 'PATCH', body: payload }),
+    updateAccess: (userId: string, payload: UpdateUserAccessPayload) =>
+      request<TenantUserProfile>(`/api/users/${userId}/access`, { method: 'PATCH', body: payload }),
   },
 
   superAdmin: {
@@ -197,11 +215,21 @@ export const api = {
 
   documents: {
     list: (signal?: AbortSignal) => request<DocumentRecord[]>('/api/documents', { signal }),
-    upload: (file: File) => {
+    get: (documentId: string, signal?: AbortSignal) =>
+      request<DocumentRecord>(`/api/documents/${documentId}`, { signal }),
+    upload: (file: File, options?: UploadDocumentOptions) => {
       const formData = new FormData()
       formData.append('file', file)
+      if (options?.accessLevel) formData.append('accessLevel', options.accessLevel)
+      if (options?.department?.trim()) formData.append('department', options.department.trim())
+      if (options?.ownerUserId?.trim()) formData.append('ownerUserId', options.ownerUserId.trim())
       return request<DocumentRecord>('/api/documents/upload', { method: 'POST', formData })
     },
+    updateAccess: (documentId: string, payload: UpdateDocumentAccessPayload) =>
+      request<DocumentRecord>(`/api/documents/${documentId}/access`, {
+        method: 'PATCH',
+        body: payload,
+      }),
     reprocess: (documentId: string) =>
       request<DocumentRecord>(`/api/documents/${documentId}/reprocess`, { method: 'POST' }),
     remove: (documentId: string) =>
@@ -210,5 +238,22 @@ export const api = {
 
   chat: {
     send: (message: string) => request<ChatResponse>('/api/chat', { method: 'POST', body: { message } }),
+  },
+
+  widget: {
+    config: (embedKey: string, signal?: AbortSignal) =>
+      request<WidgetConfigResponse>(`/api/widget/${encodeURIComponent(embedKey)}/config`, {
+        signal,
+        omitAuthToken: true,
+        skipUnauthorizedHandling: true,
+      }),
+    chat: (embedKey: string, message: string, bearerToken?: string) =>
+      request<WidgetChatResponse>(`/api/widget/${encodeURIComponent(embedKey)}/chat`, {
+        method: 'POST',
+        body: { message },
+        bearerToken,
+        omitAuthToken: !bearerToken,
+        skipUnauthorizedHandling: true,
+      }),
   },
 }

@@ -1,40 +1,61 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   AlertTriangle,
   FileText,
   Info,
+  Lock,
+  Pencil,
   RefreshCw,
   ShieldCheck,
   Trash2,
   UploadCloud,
+  X,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { api, describeApiError } from '../lib/api'
 import { formatBytes, formatDateTime, formatTimeAgo } from '../lib/format'
 import { validateUploadFile } from '../lib/files'
-import { Badge, DocumentStatusBadge, FileTypeBadge } from '../components/Badge'
+import { AccessLevelBadge, Badge, DocumentStatusBadge, FileTypeBadge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
-import { ErrorNotice } from '../components/FormField'
+import { ErrorNotice, FormField, inputClass } from '../components/FormField'
 import { FileDropzone } from '../components/FileDropzone'
-import { PageHeader } from '../components/PageHeader'
+import { PageHeader, SectionCard } from '../components/PageHeader'
 import { InlineLoader, Spinner } from '../components/Spinner'
-import type { DocumentRecord } from '../types'
+import type { DocumentAccessLevel, DocumentRecord, TenantUserProfile } from '../types'
+
+const ALL_ACCESS_LEVELS: DocumentAccessLevel[] = ['PUBLIC', 'INTERNAL', 'MANAGER', 'ADMIN_ONLY']
+const MANAGER_ACCESS_LEVELS: DocumentAccessLevel[] = ['PUBLIC', 'INTERNAL', 'MANAGER']
 
 export function DocumentsPage() {
   const { user } = useAuth()
   const toast = useToast()
-  const canManage = user?.role === 'COMPANY_ADMIN'
+  const isAdmin = user?.role === 'COMPANY_ADMIN'
+  const canUpload = user?.role === 'COMPANY_ADMIN' || user?.role === 'MANAGER'
 
   const [documents, setDocuments] = useState<DocumentRecord[]>([])
+  const [members, setMembers] = useState<TenantUserProfile[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+
+  const [uploadAccessLevel, setUploadAccessLevel] = useState<DocumentAccessLevel>('INTERNAL')
+  const [uploadDepartment, setUploadDepartment] = useState(
+    user?.role === 'MANAGER' ? (user.department ?? '') : '',
+  )
+  const [uploadOwnerUserId, setUploadOwnerUserId] = useState('')
 
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [busyDocumentId, setBusyDocumentId] = useState<string | null>(null)
+
+  const [editingDoc, setEditingDoc] = useState<DocumentRecord | null>(null)
+  const [editAccessLevel, setEditAccessLevel] = useState<DocumentAccessLevel>('INTERNAL')
+  const [editDepartment, setEditDepartment] = useState('')
+  const [editOwnerUserId, setEditOwnerUserId] = useState('')
+  const [savingAccess, setSavingAccess] = useState(false)
+  const [editAccessError, setEditAccessError] = useState<string | null>(null)
 
   const [pendingDelete, setPendingDelete] = useState<DocumentRecord | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -67,6 +88,16 @@ export function DocumentsPage() {
     void loadDocuments()
   }, [loadDocuments])
 
+  useEffect(() => {
+    if (!isAdmin) return
+    void api.users
+      .list()
+      .then(setMembers)
+      .catch(() => {
+        // Optional helper list for ownerUserId selection.
+      })
+  }, [isAdmin])
+
   const pendingCount = documents.filter(
     (document) => document.status === 'UPLOADED' || document.status === 'PROCESSING',
   ).length
@@ -83,7 +114,7 @@ export function DocumentsPage() {
   }, [pendingCount, loadDocuments])
 
   const handleFile = async (file: File) => {
-    if (!canManage) return
+    if (!canUpload) return
 
     setUploadError(null)
     const problem = validateUploadFile(file)
@@ -97,7 +128,14 @@ export function DocumentsPage() {
     setUploading(true)
 
     try {
-      const created = await api.documents.upload(file)
+      const created = await api.documents.upload(file, {
+        accessLevel: uploadAccessLevel,
+        department:
+          user?.role === 'MANAGER'
+            ? (user.department ?? undefined)
+            : uploadDepartment.trim() || undefined,
+        ownerUserId: isAdmin && uploadOwnerUserId ? uploadOwnerUserId : undefined,
+      })
       setDocuments((current) => [created, ...current.filter((document) => document.id !== created.id)])
       toast.success('Upload queued', `${created.fileName} is queued for indexing.`)
     } catch (error) {
@@ -106,6 +144,39 @@ export function DocumentsPage() {
       toast.error('Upload failed', message)
     } finally {
       setUploading(false)
+    }
+  }
+
+  const openEditAccess = (document: DocumentRecord) => {
+    setEditingDoc(document)
+    setEditAccessLevel(document.accessLevel ?? 'INTERNAL')
+    setEditDepartment(document.department ?? '')
+    setEditOwnerUserId(document.ownerUserId ?? '')
+    setEditAccessError(null)
+  }
+
+  const handleSaveAccess = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!editingDoc || savingAccess) return
+
+    setSavingAccess(true)
+    setEditAccessError(null)
+
+    try {
+      const updated = await api.documents.updateAccess(editingDoc.id, {
+        accessLevel: editAccessLevel,
+        department: editDepartment.trim() ? editDepartment.trim() : null,
+        ownerUserId: editOwnerUserId.trim() ? editOwnerUserId.trim() : null,
+      })
+      setDocuments((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      )
+      setEditingDoc(null)
+      toast.success('Access updated', `Updated permissions for ${updated.fileName}.`)
+    } catch (error) {
+      setEditAccessError(describeApiError(error, 'Could not update document access.'))
+    } finally {
+      setSavingAccess(false)
     }
   }
 
@@ -169,8 +240,83 @@ export function DocumentsPage() {
         }
       />
 
-      {canManage ? (
-        <div className="space-y-3">
+      {canUpload ? (
+        <div className="space-y-4">
+          <SectionCard
+            title="Upload settings"
+            description="Configure who can retrieve and view the next uploaded document."
+          >
+            <div className="grid gap-4 sm:grid-cols-3">
+              <FormField id="upload-access-level" label="Access level">
+                <select
+                  id="upload-access-level"
+                  className={inputClass}
+                  value={uploadAccessLevel}
+                  disabled={uploading}
+                  onChange={(event) =>
+                    setUploadAccessLevel(event.target.value as DocumentAccessLevel)
+                  }
+                >
+                  {(isAdmin ? ALL_ACCESS_LEVELS : MANAGER_ACCESS_LEVELS).map((level) => (
+                    <option key={level} value={level}>
+                      {level === 'PUBLIC'
+                        ? 'Public (0 — Everyone & Widget)'
+                        : level === 'INTERNAL'
+                          ? 'Internal (1 — Employees+)'
+                          : level === 'MANAGER'
+                            ? 'Manager (2 — Managers & Admins)'
+                            : 'Admin Only (3 — Admins)'}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField
+                id="upload-department"
+                label="Department (optional)"
+                hint={
+                  user?.role === 'MANAGER'
+                    ? 'Managers can only upload to their own department.'
+                    : 'Leave blank for all departments.'
+                }
+              >
+                <input
+                  id="upload-department"
+                  type="text"
+                  className={inputClass}
+                  placeholder={user?.role === 'MANAGER' ? 'Your department' : 'e.g. Engineering'}
+                  maxLength={100}
+                  value={user?.role === 'MANAGER' ? (user.department ?? '') : uploadDepartment}
+                  disabled={uploading || user?.role === 'MANAGER'}
+                  onChange={(event) => setUploadDepartment(event.target.value)}
+                />
+              </FormField>
+
+              {isAdmin ? (
+                <FormField
+                  id="upload-owner"
+                  label="Personal owner (optional)"
+                  hint="Restrict to a single user (e.g. payslips)."
+                >
+                  <select
+                    id="upload-owner"
+                    className={inputClass}
+                    value={uploadOwnerUserId}
+                    disabled={uploading}
+                    onChange={(event) => setUploadOwnerUserId(event.target.value)}
+                  >
+                    <option value="">Company / Department wide</option>
+                    {members.map((member) => (
+                      <option key={member.id} value={member.id}>
+                        {member.name} ({member.email})
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+              ) : null}
+            </div>
+          </SectionCard>
+
           <FileDropzone disabled={uploading} uploading={uploading} onFile={(file) => void handleFile(file)} />
           {uploadError ? <ErrorNotice message={uploadError} /> : null}
         </div>
@@ -178,11 +324,94 @@ export function DocumentsPage() {
         <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 shadow-sm">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
           <p className="leading-relaxed">
-            Read-only access. Uploading, reprocessing and deleting documents is restricted to
-            company administrators.
+            Read-only access. Only documents matching your clearance level and department are shown.
           </p>
         </div>
       )}
+
+      {editingDoc ? (
+        <SectionCard
+          title={`Edit access: ${editingDoc.fileName}`}
+          description="Changes take effect immediately in retrieval and listing without re-embedding."
+          actions={
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setEditingDoc(null)}
+              disabled={savingAccess}
+              aria-label="Close access editor"
+              icon={<X className="h-4 w-4" aria-hidden="true" />}
+            >
+              <span className="sr-only">Close</span>
+            </Button>
+          }
+        >
+          <form onSubmit={handleSaveAccess} className="space-y-4">
+            {editAccessError ? <ErrorNotice message={editAccessError} /> : null}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <FormField id="edit-access-level" label="Access level">
+                <select
+                  id="edit-access-level"
+                  className={inputClass}
+                  value={editAccessLevel}
+                  disabled={savingAccess}
+                  onChange={(event) =>
+                    setEditAccessLevel(event.target.value as DocumentAccessLevel)
+                  }
+                >
+                  {ALL_ACCESS_LEVELS.map((level) => (
+                    <option key={level} value={level}>
+                      {level}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField id="edit-department" label="Department (optional)">
+                <input
+                  id="edit-department"
+                  type="text"
+                  className={inputClass}
+                  placeholder="All departments"
+                  maxLength={100}
+                  value={editDepartment}
+                  disabled={savingAccess}
+                  onChange={(event) => setEditDepartment(event.target.value)}
+                />
+              </FormField>
+
+              <FormField id="edit-owner" label="Personal owner (optional)">
+                <select
+                  id="edit-owner"
+                  className={inputClass}
+                  value={editOwnerUserId}
+                  disabled={savingAccess}
+                  onChange={(event) => setEditOwnerUserId(event.target.value)}
+                >
+                  <option value="">None (company/department)</option>
+                  {members.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.name} ({member.email})
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => setEditingDoc(null)}
+                disabled={savingAccess}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" loading={savingAccess}>
+                Save access
+              </Button>
+            </div>
+          </form>
+        </SectionCard>
+      ) : null}
 
       {pendingCount > 0 ? (
         <div className="flex items-center gap-2 text-xs text-slate-500">
@@ -201,9 +430,9 @@ export function DocumentsPage() {
             icon={<UploadCloud className="h-6 w-6" aria-hidden="true" />}
             title="No documents yet"
             description={
-              canManage
+              canUpload
                 ? 'Upload a PDF, TXT or MD file (up to 10 MB). Ingestion usually finishes within a minute.'
-                : 'Your company has not uploaded any documents yet. Ask an administrator to add the knowledge base.'
+                : 'Your company has not uploaded any accessible documents yet.'
             }
           />
         ) : (
@@ -215,12 +444,15 @@ export function DocumentsPage() {
                     Document
                   </th>
                   <th scope="col" className="px-5 py-3">
+                    Access
+                  </th>
+                  <th scope="col" className="px-5 py-3">
                     Status
                   </th>
                   <th scope="col" className="px-5 py-3">
                     Added
                   </th>
-                  {canManage ? (
+                  {isAdmin ? (
                     <th scope="col" className="px-5 py-3 text-right">
                       Actions
                     </th>
@@ -264,6 +496,21 @@ export function DocumentsPage() {
                       </td>
 
                       <td className="px-5 py-4">
+                        <div className="flex flex-col items-start gap-1">
+                          <AccessLevelBadge accessLevel={document.accessLevel ?? 'INTERNAL'} />
+                          <span className="text-xs text-slate-500">
+                            {document.department ? document.department : 'All departments'}
+                          </span>
+                          {document.ownerUserId ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-indigo-600">
+                              <Lock className="h-3 w-3" aria-hidden="true" />
+                              Personal doc
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+
+                      <td className="px-5 py-4">
                         <div className="flex items-center gap-2">
                           <DocumentStatusBadge status={document.status} />
                           {document.status === 'PROCESSING' ? (
@@ -276,9 +523,20 @@ export function DocumentsPage() {
                         {formatDateTime(document.createdAt)}
                       </td>
 
-                      {canManage ? (
+                      {isAdmin ? (
                         <td className="px-5 py-4">
                           <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openEditAccess(document)}
+                              title="Edit document access level and department"
+                              aria-label={`Edit access for ${document.fileName}`}
+                              icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
+                            >
+                              <span className="sr-only">Edit access</span>
+                            </Button>
+
                             <Button
                               variant="ghost"
                               size="sm"

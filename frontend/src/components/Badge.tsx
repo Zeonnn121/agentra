@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { AlertCircle, CheckCircle2 } from 'lucide-react'
-import type { DocumentStatus, Role } from '../types'
-import { roleLabel } from '../lib/format'
+import type { DocumentAccessLevel, DocumentStatus, Role } from '../types'
+import { accessLevelLabel, roleLabel } from '../lib/format'
 
 const tones = {
   neutral: 'bg-slate-100 text-slate-700 ring-slate-200',
@@ -36,6 +36,7 @@ export function Badge({
 const roleTones: Record<Role, Tone> = {
   SUPER_ADMIN: 'info',
   COMPANY_ADMIN: 'neutral',
+  MANAGER: 'warning',
   EMPLOYEE: 'sky',
 }
 
@@ -59,6 +60,17 @@ const statusLabels: Record<DocumentStatus, string> = {
 
 export function DocumentStatusBadge({ status }: { status: DocumentStatus }) {
   return <Badge tone={statusTones[status]}>{statusLabels[status]}</Badge>
+}
+
+const accessLevelTones: Record<DocumentAccessLevel, Tone> = {
+  PUBLIC: 'success',
+  INTERNAL: 'sky',
+  MANAGER: 'warning',
+  ADMIN_ONLY: 'danger',
+}
+
+export function AccessLevelBadge({ accessLevel }: { accessLevel: DocumentAccessLevel }) {
+  return <Badge tone={accessLevelTones[accessLevel] ?? 'neutral'}>{accessLevelLabel(accessLevel)}</Badge>
 }
 
 const fileTypeTones: Record<string, Tone> = {

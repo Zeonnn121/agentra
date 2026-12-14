@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Database, ShieldCheck, Sparkles } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -10,8 +10,35 @@ import { FullPageLoader } from '../components/Spinner'
 
 type LoginMode = 'tenant' | 'super'
 
+interface GoogleCredentialResponse {
+  credential?: string
+}
+
+interface GoogleAccountsIdApi {
+  initialize: (options: {
+    client_id: string
+    callback: (response: GoogleCredentialResponse) => void
+  }) => void
+  renderButton: (
+    parent: HTMLElement,
+    options: { theme?: string; size?: string; width?: string | number; text?: string },
+  ) => void
+}
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: GoogleAccountsIdApi
+      }
+    }
+  }
+}
+
+const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim()
+
 export function LoginPage() {
-  const { status, user, login, superAdminLogin } = useAuth()
+  const { status, user, login, googleLogin, superAdminLogin } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -25,6 +52,83 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const googleButtonRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || mode !== 'tenant' || status !== 'anonymous') return
+
+    let cancelled = false
+
+    const renderGoogleButton = () => {
+      if (cancelled || !googleButtonRef.current) return
+      const googleId = window.google?.accounts?.id
+      if (!googleId) return
+
+      googleButtonRef.current.innerHTML = ''
+      googleId.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: (response) => {
+          if (!response.credential || cancelled) return
+          setError(null)
+          setFieldErrors({})
+          setSubmitting(true)
+          void googleLogin(response.credential)
+            .then((session) => {
+              navigate(homePathFor(session.role), { replace: true })
+            })
+            .catch((oauthError: unknown) => {
+              setError(
+                describeApiError(
+                  oauthError,
+                  'Google sign-in failed. Ensure your email is pre-registered in a workspace.',
+                ),
+              )
+            })
+            .finally(() => {
+              if (!cancelled) setSubmitting(false)
+            })
+        },
+      })
+
+      googleId.renderButton(googleButtonRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 360,
+        text: 'signin_with',
+      })
+    }
+
+    if (window.google?.accounts?.id) {
+      renderGoogleButton()
+      return () => {
+        cancelled = true
+      }
+    }
+
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]',
+    )
+
+    if (existingScript) {
+      existingScript.addEventListener('load', renderGoogleButton)
+      return () => {
+        cancelled = true
+        existingScript.removeEventListener('load', renderGoogleButton)
+      }
+    }
+
+    const script = document.createElement('script')
+    script.src = 'https://accounts.google.com/gsi/client'
+    script.async = true
+    script.defer = true
+    script.addEventListener('load', renderGoogleButton)
+    document.head.appendChild(script)
+
+    return () => {
+      cancelled = true
+      script.removeEventListener('load', renderGoogleButton)
+    }
+  }, [mode, status, googleLogin, navigate])
 
   if (status === 'loading') {
     return <FullPageLoader label="Checking your session…" />
@@ -256,6 +360,19 @@ export function LoginPage() {
                 {mode === 'tenant' ? 'Sign in' : 'Access platform console'}
               </Button>
             </form>
+
+            {mode === 'tenant' && GOOGLE_CLIENT_ID ? (
+              <div className="mt-5">
+                <div className="relative flex items-center py-2">
+                  <div className="flex-grow border-t border-slate-200" />
+                  <span className="mx-3 shrink text-xs font-medium uppercase tracking-wider text-slate-400">
+                    or
+                  </span>
+                  <div className="flex-grow border-t border-slate-200" />
+                </div>
+                <div ref={googleButtonRef} className="mt-3 flex justify-center" />
+              </div>
+            ) : null}
 
             {mode === 'tenant' ? (
               <p className="mt-6 text-center text-sm text-slate-500">

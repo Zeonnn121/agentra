@@ -3,7 +3,7 @@ import type { Role, SessionUser } from '../types'
 const TOKEN_KEY = 'agentra.accessToken'
 const USER_KEY = 'agentra.sessionUser'
 
-const ROLES: Role[] = ['SUPER_ADMIN', 'COMPANY_ADMIN', 'EMPLOYEE']
+const ROLES: Role[] = ['SUPER_ADMIN', 'COMPANY_ADMIN', 'MANAGER', 'EMPLOYEE']
 
 function isRole(value: unknown): value is Role {
   return typeof value === 'string' && (ROLES as string[]).includes(value)
@@ -31,6 +31,8 @@ export function getSessionUser(): SessionUser | null {
       name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : 'Account',
       email: typeof parsed.email === 'string' ? parsed.email : '',
       role: parsed.role,
+      department: typeof parsed.department === 'string' ? parsed.department : null,
+      oauthProvider: typeof parsed.oauthProvider === 'string' ? parsed.oauthProvider : null,
     }
   } catch {
     return null

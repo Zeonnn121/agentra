@@ -18,11 +18,15 @@ import { EmptyState } from '../components/EmptyState'
 import { ErrorNotice, FormField, inputClass } from '../components/FormField'
 import { InlineLoader, Spinner } from '../components/Spinner'
 import { PageHeader, SectionCard } from '../components/PageHeader'
-import type { TenantUserProfile } from '../types'
-
-type ManageableRole = 'COMPANY_ADMIN' | 'EMPLOYEE'
+import type { ManageableRole, TenantUserProfile } from '../types'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function roleHint(role: ManageableRole): string {
+  if (role === 'COMPANY_ADMIN') return 'Full workspace control: documents, agent, AI config and team.'
+  if (role === 'MANAGER') return 'Can chat, read eligible documents, and upload documents for their department.'
+  return 'Chat and read-only access to Public and Internal documents.'
+}
 
 export function TeamPage() {
   const { user } = useAuth()
@@ -37,10 +41,12 @@ export function TeamPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<ManageableRole>('EMPLOYEE')
+  const [department, setDepartment] = useState('')
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
+  const [departmentDrafts, setDepartmentDrafts] = useState<Record<string, string>>({})
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null)
   const [pendingDeactivate, setPendingDeactivate] = useState<TenantUserProfile | null>(null)
   const [deactivating, setDeactivating] = useState(false)
@@ -67,6 +73,7 @@ export function TeamPage() {
     setEmail('')
     setPassword('')
     setRole('EMPLOYEE')
+    setDepartment('')
     setCreateError(null)
     setFieldErrors({})
   }
@@ -83,6 +90,7 @@ export function TeamPage() {
 
     const trimmedName = name.trim()
     const trimmedEmail = email.trim().toLowerCase()
+    const trimmedDepartment = department.trim()
     const nextErrors: Record<string, string> = {}
 
     if (trimmedName.length < 2) nextErrors.name = 'Enter a name of at least 2 characters.'
@@ -94,6 +102,10 @@ export function TeamPage() {
 
     if (password.length < 8) nextErrors.password = 'Use at least 8 characters.'
     else if (password.length > 72) nextErrors.password = 'Password must not exceed 72 characters.'
+
+    if (trimmedDepartment.length > 100) {
+      nextErrors.department = 'Department must not exceed 100 characters.'
+    }
 
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors)
@@ -110,6 +122,7 @@ export function TeamPage() {
         email: trimmedEmail,
         password,
         role,
+        ...(trimmedDepartment ? { department: trimmedDepartment } : {}),
       })
 
       setMembers((current) => [...current, created])
@@ -133,7 +146,7 @@ export function TeamPage() {
 
   const updateMember = async (
     member: TenantUserProfile,
-    payload: { name?: string; role?: ManageableRole; isActive?: boolean },
+    payload: { name?: string; role?: ManageableRole; department?: string | null; isActive?: boolean },
   ) => {
     setBusyMemberId(member.id)
 
@@ -142,6 +155,11 @@ export function TeamPage() {
       setMembers((current) =>
         current.map((item) => (item.id === updated.id ? updated : item)),
       )
+      setDepartmentDrafts((current) => {
+        const next = { ...current }
+        delete next[updated.id]
+        return next
+      })
       toast.success(
         'Team updated',
         `${updated.name} is ${updated.isActive ? 'active' : 'inactive'} as ${roleLabel(updated.role)}.`,
@@ -150,6 +168,37 @@ export function TeamPage() {
     } catch (error) {
       toast.error('Update failed', describeApiError(error))
       return false
+    } finally {
+      setBusyMemberId(null)
+    }
+  }
+
+  const updateMemberAccess = async (
+    member: TenantUserProfile,
+    nextRole: ManageableRole,
+    nextDepartment: string | null,
+  ) => {
+    setBusyMemberId(member.id)
+
+    try {
+      const updated = await api.users.updateAccess(member.id, {
+        role: nextRole,
+        department: nextDepartment,
+      })
+      setMembers((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      )
+      setDepartmentDrafts((current) => {
+        const next = { ...current }
+        delete next[updated.id]
+        return next
+      })
+      toast.success(
+        'Access updated',
+        `${updated.name} is now ${roleLabel(updated.role)}${updated.department ? ` in ${updated.department}` : ''}.`,
+      )
+    } catch (error) {
+      toast.error('Access update failed', describeApiError(error))
     } finally {
       setBusyMemberId(null)
     }
@@ -268,11 +317,7 @@ export function TeamPage() {
               <FormField
                 id="member-role"
                 label="Role"
-                hint={
-                  role === 'COMPANY_ADMIN'
-                    ? 'Full workspace control: documents, agent, AI config and team.'
-                    : 'Chat and read-only knowledge base access.'
-                }
+                hint={roleHint(role)}
               >
                 <select
                   id="member-role"
@@ -283,8 +328,28 @@ export function TeamPage() {
                   onChange={(event) => setRole(event.target.value as ManageableRole)}
                 >
                   <option value="EMPLOYEE">Employee</option>
+                  <option value="MANAGER">Manager</option>
                   <option value="COMPANY_ADMIN">Company Admin</option>
                 </select>
+              </FormField>
+
+              <FormField
+                id="member-department"
+                label="Department (optional)"
+                error={fieldErrors.department}
+                hint="Used for department-scoped document access (up to 100 characters)."
+              >
+                <input
+                  id="member-department"
+                  name="department"
+                  type="text"
+                  className={inputClass}
+                  placeholder="Engineering"
+                  value={department}
+                  maxLength={100}
+                  disabled={creating}
+                  onChange={(event) => setDepartment(event.target.value)}
+                />
               </FormField>
             </div>
 
@@ -341,6 +406,9 @@ export function TeamPage() {
                     Role
                   </th>
                   <th scope="col" className="px-5 py-3">
+                    Department
+                  </th>
+                  <th scope="col" className="px-5 py-3">
                     Status
                   </th>
                   <th scope="col" className="px-5 py-3">
@@ -356,6 +424,9 @@ export function TeamPage() {
                 {members.map((member) => {
                   const isSelf = member.id === selfId
                   const busy = busyMemberId === member.id
+                  const currentDept = member.department ?? ''
+                  const draftDept = departmentDrafts[member.id] ?? currentDept
+                  const deptDirty = draftDept.trim() !== currentDept.trim()
 
                   return (
                     <tr key={member.id} className="align-top transition hover:bg-slate-50/60">
@@ -368,6 +439,7 @@ export function TeamPage() {
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="font-medium text-slate-900">{member.name}</span>
                               {isSelf ? <Badge tone="info">You</Badge> : null}
+                              {member.oauthProvider === 'GOOGLE' ? <Badge tone="sky">Google</Badge> : null}
                             </div>
                             <p className="mt-0.5 truncate text-xs text-slate-500" title={member.email}>
                               {member.email}
@@ -386,15 +458,53 @@ export function TeamPage() {
                             value={member.role}
                             disabled={busy}
                             onChange={(event) =>
-                              void updateMember(member, {
-                                role: event.target.value as ManageableRole,
-                              })
+                              void updateMemberAccess(
+                                member,
+                                event.target.value as ManageableRole,
+                                member.department ?? null,
+                              )
                             }
                           >
                             <option value="EMPLOYEE">Employee</option>
+                            <option value="MANAGER">Manager</option>
                             <option value="COMPANY_ADMIN">Company Admin</option>
                           </select>
                         )}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            aria-label={`Department for ${member.name}`}
+                            className="w-32 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 shadow-sm transition placeholder:text-slate-400 focus:border-indigo-300 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+                            placeholder="None"
+                            maxLength={100}
+                            value={draftDept}
+                            disabled={busy}
+                            onChange={(event) =>
+                              setDepartmentDrafts((current) => ({
+                                ...current,
+                                [member.id]: event.target.value,
+                              }))
+                            }
+                          />
+                          {deptDirty ? (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => {
+                                const trimmed = draftDept.trim()
+                                void updateMember(member, {
+                                  department: trimmed ? trimmed : '',
+                                })
+                              }}
+                            >
+                              Save
+                            </Button>
+                          ) : null}
+                        </div>
                       </td>
 
                       <td className="px-5 py-4">
@@ -451,9 +561,10 @@ export function TeamPage() {
       <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-500 shadow-sm">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
         <p>
-          Company admins manage documents, agent behaviour and AI credentials. Employees can chat
-          and browse the knowledge base with read-only access. Deactivated members cannot sign in,
-          but their past chat messages are kept.
+          Company admins manage documents, agent behaviour, AI credentials and team access.
+          Managers can chat, read eligible documents and upload documents for their own department.
+          Employees have read-only access to Public and Internal documents. Deactivated members
+          cannot sign in, but their past chat messages are kept.
         </p>
       </div>
 

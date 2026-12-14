@@ -1,4 +1,4 @@
-import type { Role } from '../types'
+import type { AgentAuthMode, DocumentAccessLevel, Role } from '../types'
 
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '—'
@@ -76,5 +76,19 @@ export function slugify(value: string): string {
 export function roleLabel(role: Role): string {
   if (role === 'SUPER_ADMIN') return 'Super Admin'
   if (role === 'COMPANY_ADMIN') return 'Company Admin'
+  if (role === 'MANAGER') return 'Manager'
   return 'Employee'
+}
+
+export function accessLevelLabel(level: DocumentAccessLevel): string {
+  if (level === 'PUBLIC') return 'Public'
+  if (level === 'INTERNAL') return 'Internal'
+  if (level === 'MANAGER') return 'Manager'
+  return 'Admin Only'
+}
+
+export function authModeLabel(mode: AgentAuthMode): string {
+  if (mode === 'PUBLIC') return 'Public'
+  if (mode === 'EMPLOYEE_ONLY') return 'Employee Only'
+  return 'Hybrid'
 }

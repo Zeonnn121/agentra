@@ -59,7 +59,7 @@ export default function App() {
               <Route element={<AppShell />}>
                 <Route index element={<HomeRedirect />} />
 
-                <Route element={<RoleGuard roles={['COMPANY_ADMIN', 'EMPLOYEE']} />}>
+                <Route element={<RoleGuard roles={['COMPANY_ADMIN', 'MANAGER', 'EMPLOYEE']} />}>
                   <Route path="chat" element={<ChatPage />} />
                   <Route path="documents" element={<DocumentsPage />} />
                 </Route>

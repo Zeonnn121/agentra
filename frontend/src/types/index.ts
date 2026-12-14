@@ -1,6 +1,12 @@
-export type Role = 'SUPER_ADMIN' | 'COMPANY_ADMIN' | 'EMPLOYEE'
+export type Role = 'SUPER_ADMIN' | 'COMPANY_ADMIN' | 'MANAGER' | 'EMPLOYEE'
+
+export type ManageableRole = 'COMPANY_ADMIN' | 'MANAGER' | 'EMPLOYEE'
 
 export type DocumentStatus = 'UPLOADED' | 'PROCESSING' | 'COMPLETED' | 'FAILED'
+
+export type DocumentAccessLevel = 'PUBLIC' | 'INTERNAL' | 'MANAGER' | 'ADMIN_ONLY'
+
+export type AgentAuthMode = 'PUBLIC' | 'EMPLOYEE_ONLY' | 'HYBRID'
 
 export type FileType = 'PDF' | 'TXT' | 'MD'
 
@@ -11,6 +17,8 @@ export interface SessionUser {
   name: string
   email: string
   role: Role
+  department?: string | null
+  oauthProvider?: string | null
 }
 
 /** GET /api/auth/me */
@@ -21,24 +29,31 @@ export interface AuthenticatedUser {
   role: Role
 }
 
-/** Shape of `user` inside POST /api/auth/login */
+/** Shape of `user` inside POST /api/auth/login and POST /api/auth/oauth/google */
 export interface TenantUserProfile {
   id: string
   companyId: string
   name: string
   email: string
   role: Role
+  department: string | null
+  oauthProvider: string
   isActive: boolean
   createdAt: string
   updatedAt: string
 }
 
-/** POST /api/auth/login */
+/** POST /api/auth/login and POST /api/auth/oauth/google */
 export interface LoginResponse {
   accessToken: string
   tokenType: string
   expiresInMs: number
   user: TenantUserProfile
+}
+
+/** POST /api/auth/oauth/google */
+export interface GoogleOAuthPayload {
+  idToken: string
 }
 
 /** POST /api/super-admin/login */
@@ -56,7 +71,7 @@ export interface RegisterAdminPayload {
   name: string
   email: string
   password: string
-  role: 'COMPANY_ADMIN'
+  role: ManageableRole
 }
 
 export interface RegisteredUser {
@@ -65,6 +80,8 @@ export interface RegisteredUser {
   name: string
   email: string
   role: Role
+  department: string | null
+  oauthProvider: string
   isActive: boolean
   createdAt: string
   updatedAt: string
@@ -75,14 +92,22 @@ export interface CreateTeamMemberPayload {
   name: string
   email: string
   password: string
-  role: 'COMPANY_ADMIN' | 'EMPLOYEE'
+  role: ManageableRole
+  department?: string | null
 }
 
 /** PATCH /api/users/{id} — omitted fields stay unchanged. */
 export interface UpdateTeamMemberPayload {
   name?: string
-  role?: 'COMPANY_ADMIN' | 'EMPLOYEE'
+  role?: ManageableRole
+  department?: string | null
   isActive?: boolean
+}
+
+/** PATCH /api/users/{userId}/access */
+export interface UpdateUserAccessPayload {
+  role: ManageableRole
+  department?: string | null
 }
 
 /** GET /api/companies, GET /api/companies/me */
@@ -108,18 +133,23 @@ export interface RegisterCompanyResponse {
 /** GET /api/agents/me, PATCH /api/agents/me */
 export interface AgentSummary {
   id: string
+  companyId?: string
   name: string
   isActive: boolean
   embedKey: string
-  allowedOrigins: string
-  /** Not returned by the current backend summary, but forward compatible. */
+  allowedOrigins: string | null
+  authMode?: AgentAuthMode
   systemPrompt?: string
+  createdAt?: string
+  updatedAt?: string
 }
 
 export interface UpdateAgentPayload {
   name: string
   systemPrompt: string
   isActive: boolean
+  allowedOrigins?: string
+  authMode?: AgentAuthMode
 }
 
 /** GET /api/ai-config/gemini, PUT /api/ai-config/gemini */
@@ -149,9 +179,27 @@ export interface DocumentRecord {
   fileSize: number
   storagePath: string
   status: DocumentStatus
+  accessLevel: DocumentAccessLevel
+  minClearanceLevel: number
+  department: string | null
+  ownerUserId: string | null
   errorMessage: string | null
   createdAt: string
   updatedAt: string
+}
+
+/** Optional RBAC metadata for POST /api/documents/upload */
+export interface UploadDocumentOptions {
+  accessLevel?: DocumentAccessLevel
+  department?: string
+  ownerUserId?: string
+}
+
+/** PATCH /api/documents/{id}/access */
+export interface UpdateDocumentAccessPayload {
+  accessLevel: DocumentAccessLevel
+  department?: string | null
+  ownerUserId?: string | null
 }
 
 /** POST /api/chat */
@@ -167,6 +215,22 @@ export interface ChatResponse {
   agentId: string
   agentName: string
   modelUsed: string
+  reply: string
+  grounded: boolean
+  sources: SourceCitation[]
+  timestamp: string
+}
+
+/** GET /api/widget/{embedKey}/config */
+export interface WidgetConfigResponse {
+  agentName: string
+  active: boolean
+  authMode: AgentAuthMode
+}
+
+/** POST /api/widget/{embedKey}/chat */
+export interface WidgetChatResponse {
+  agentName: string
   reply: string
   grounded: boolean
   sources: SourceCitation[]

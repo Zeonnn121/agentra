@@ -17,6 +17,7 @@ interface AuthContextValue {
   user: SessionUser | null
   status: AuthStatus
   login: (email: string, password: string) => Promise<SessionUser>
+  googleLogin: (idToken: string) => Promise<SessionUser>
   superAdminLogin: (username: string, password: string) => Promise<SessionUser>
   logout: () => void
   hasRole: (...roles: Role[]) => boolean
@@ -100,6 +101,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       name: response.user.name,
       email: response.user.email,
       role: response.user.role,
+      department: response.user.department ?? null,
+      oauthProvider: response.user.oauthProvider ?? null,
+    }
+
+    persistSession(response.accessToken, session)
+    setUser(session)
+    setStatus('authenticated')
+    return session
+  }, [])
+
+  const googleLogin = useCallback(async (idToken: string) => {
+    const response = await api.auth.googleLogin({ idToken })
+
+    const session: SessionUser = {
+      userId: response.user.id,
+      companyId: response.user.companyId,
+      name: response.user.name,
+      email: response.user.email,
+      role: response.user.role,
+      department: response.user.department ?? null,
+      oauthProvider: response.user.oauthProvider ?? 'GOOGLE',
     }
 
     persistSession(response.accessToken, session)
@@ -137,8 +159,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, status, login, superAdminLogin, logout, hasRole }),
-    [user, status, login, superAdminLogin, logout, hasRole],
+    () => ({ user, status, login, googleLogin, superAdminLogin, logout, hasRole }),
+    [user, status, login, googleLogin, superAdminLogin, logout, hasRole],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
