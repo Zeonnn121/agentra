@@ -40,6 +40,15 @@ public class User {
     @Column(name = "role", nullable = false)
     private UserRole role;
 
+    @Column(name = "department", length = 100)
+    private String department;
+
+    @Column(name = "oauth_provider", nullable = false, length = 30)
+    private String oauthProvider = "LOCAL";
+
+    @Column(name = "oauth_subject", length = 255)
+    private String oauthSubject;
+
     @Column(name = "is_active", nullable = false)
     private boolean isActive = true;
 
@@ -107,6 +116,30 @@ public class User {
 
     public void setRole(UserRole role) {
         this.role = role;
+    }
+
+    public String getDepartment() {
+        return department;
+    }
+
+    public void setDepartment(String department) {
+        this.department = (department == null || department.isBlank()) ? null : department.trim();
+    }
+
+    public String getOauthProvider() {
+        return oauthProvider;
+    }
+
+    public void setOauthProvider(String oauthProvider) {
+        this.oauthProvider = (oauthProvider == null || oauthProvider.isBlank()) ? "LOCAL" : oauthProvider.trim();
+    }
+
+    public String getOauthSubject() {
+        return oauthSubject;
+    }
+
+    public void setOauthSubject(String oauthSubject) {
+        this.oauthSubject = (oauthSubject == null || oauthSubject.isBlank()) ? null : oauthSubject.trim();
     }
 
     public boolean isActive() {

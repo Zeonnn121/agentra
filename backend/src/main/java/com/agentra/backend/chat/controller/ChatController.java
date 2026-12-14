@@ -41,7 +41,9 @@ public class ChatController {
                 user.getId(),
                 user.getName(),
                 user.getEmail(),
-                user.getRole().name()
+                user.getRole().name(),
+                user.getRole().getClearanceLevel(),
+                user.getDepartment()
         );
 
         return ResponseEntity.ok(chatService.chat(context, request));

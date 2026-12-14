@@ -42,10 +42,15 @@ public class ListCompanyDocumentsTool implements AgentTool {
 
     @Override
     public ToolExecutionResult execute(AgentExecutionContext context, Map<String, Object> arguments) {
-        List<Document> docs = documentRepository.findAllByCompanyIdOrderByCreatedAtDesc(context.companyId());
+        List<Document> docs = documentRepository.findAccessibleCompletedDocuments(
+                context.companyId(),
+                context.clearanceLevel(),
+                context.isAdmin(),
+                context.department(),
+                context.userId()
+        );
 
         List<Map<String, Object>> completedDocs = docs.stream()
-                .filter(doc -> doc.getStatus() != null && "COMPLETED".equalsIgnoreCase(doc.getStatus().toString()))
                 .map(doc -> {
                     Map<String, Object> info = new LinkedHashMap<>();
                     info.put("fileName", doc.getFileName());

@@ -43,9 +43,8 @@ public class SecurityConfig {
         // Public embeddable widget endpoints (domain whitelist enforced per-tenant in WidgetService)
         CorsConfiguration widgetConfig = new CorsConfiguration();
         widgetConfig.setAllowedOriginPatterns(List.of("*"));
-        widgetConfig.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin"));
         widgetConfig.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
-        widgetConfig.setAllowedHeaders(List.of("Content-Type", "Accept", "Origin"));
+        widgetConfig.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin"));
         widgetConfig.setAllowCredentials(false);
         widgetConfig.setMaxAge(3600L);
 
@@ -65,6 +64,7 @@ public class SecurityConfig {
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/widget/**", widgetConfig);
+        source.registerCorsConfiguration("/api/auth/oauth/google", widgetConfig);
         source.registerCorsConfiguration("/**", dashboardConfig);
         return source;
     }
@@ -99,20 +99,22 @@ public class SecurityConfig {
                         .requestMatchers("/api/mcp-servers/**").hasRole("COMPANY_ADMIN")
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/companies").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/oauth/google").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/super-admin/login").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/widget/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/companies").hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/companies/me").hasRole("COMPANY_ADMIN")
                         .requestMatchers("/api/ai-config/**").hasRole("COMPANY_ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/documents/**").hasRole("COMPANY_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/documents/*/reprocess").hasRole("COMPANY_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/documents", "/api/documents/upload").hasAnyRole("COMPANY_ADMIN", "MANAGER")
+                        .requestMatchers(HttpMethod.PATCH, "/api/documents/**").hasRole("COMPANY_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/documents/**").hasRole("COMPANY_ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/documents/**").hasAnyRole("COMPANY_ADMIN", "EMPLOYEE")
+                        .requestMatchers(HttpMethod.GET, "/api/documents/**").hasAnyRole("COMPANY_ADMIN", "MANAGER", "EMPLOYEE")
                         .requestMatchers("/api/users", "/api/users/**").hasRole("COMPANY_ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/agents/me").hasAnyRole("COMPANY_ADMIN", "EMPLOYEE")
+                        .requestMatchers(HttpMethod.GET, "/api/agents/me").hasAnyRole("COMPANY_ADMIN", "MANAGER", "EMPLOYEE")
                         .requestMatchers(HttpMethod.PATCH, "/api/agents/me").hasRole("COMPANY_ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/chat").hasAnyRole("COMPANY_ADMIN", "EMPLOYEE")
+                        .requestMatchers(HttpMethod.POST, "/api/chat").hasAnyRole("COMPANY_ADMIN", "MANAGER", "EMPLOYEE")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

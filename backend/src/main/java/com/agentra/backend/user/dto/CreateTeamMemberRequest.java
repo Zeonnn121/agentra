@@ -20,7 +20,10 @@ public record CreateTeamMemberRequest(
         @Size(min = 8, max = 72, message = "Password must be between 8 and 72 characters.")
         String password,
 
-        @NotNull(message = "Role is required (COMPANY_ADMIN or EMPLOYEE).")
-        UserRole role
+        @NotNull(message = "Role is required (COMPANY_ADMIN, MANAGER, or EMPLOYEE).")
+        UserRole role,
+
+        @Size(max = 100, message = "Department must not exceed 100 characters.")
+        String department
 ) {
 }

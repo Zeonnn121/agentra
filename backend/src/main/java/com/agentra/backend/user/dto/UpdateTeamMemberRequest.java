@@ -9,6 +9,9 @@ public record UpdateTeamMemberRequest(
 
         UserRole role,
 
+        @Size(max = 100, message = "Department must not exceed 100 characters.")
+        String department,
+
         Boolean isActive
 ) {
 }

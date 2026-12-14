@@ -1,6 +1,9 @@
 package com.agentra.backend.widget.controller;
 
 import com.agentra.backend.chat.dto.ChatRequest;
+import com.agentra.backend.user.dto.AuthResponse;
+import com.agentra.backend.user.dto.GoogleOAuthRequest;
+import com.agentra.backend.user.dto.LoginRequest;
 import com.agentra.backend.widget.dto.WidgetChatResponse;
 import com.agentra.backend.widget.dto.WidgetConfigResponse;
 import com.agentra.backend.widget.service.WidgetService;
@@ -40,6 +43,24 @@ public class WidgetController {
             Authentication authentication,
             @Valid @RequestBody ChatRequest request
     ) {
-        return ResponseEntity.ok(widgetService.chat(embedKey, origin,authentication, request));
+        return ResponseEntity.ok(widgetService.chat(embedKey, origin, authentication, request));
+    }
+
+    @PostMapping("/{embedKey}/auth/login")
+    public ResponseEntity<AuthResponse> login(
+            @PathVariable String embedKey,
+            @RequestHeader(value = "Origin", required = false) String origin,
+            @Valid @RequestBody LoginRequest request
+    ) {
+        return ResponseEntity.ok(widgetService.login(embedKey, origin, request));
+    }
+
+    @PostMapping("/{embedKey}/auth/oauth/google")
+    public ResponseEntity<AuthResponse> loginWithGoogle(
+            @PathVariable String embedKey,
+            @RequestHeader(value = "Origin", required = false) String origin,
+            @Valid @RequestBody GoogleOAuthRequest request
+    ) {
+        return ResponseEntity.ok(widgetService.loginWithGoogle(embedKey, origin, request));
     }
 }

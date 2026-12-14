@@ -46,6 +46,19 @@ public class Document {
     @Column(name = "status", nullable = false)
     private DocumentStatus status;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "access_level", nullable = false, length = 20)
+    private DocumentAccessLevel accessLevel = DocumentAccessLevel.INTERNAL;
+
+    @Column(name = "min_clearance_level", nullable = false)
+    private int minClearanceLevel = DocumentAccessLevel.INTERNAL.getMinClearanceLevel();
+
+    @Column(name = "department", length = 100)
+    private String department;
+
+    @Column(name = "owner_user_id")
+    private UUID ownerUserId;
+
     @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;
 
@@ -130,6 +143,36 @@ public class Document {
 
     public void setStatus(DocumentStatus status) {
         this.status = status;
+    }
+
+    public DocumentAccessLevel getAccessLevel() {
+        return accessLevel;
+    }
+
+    public void setAccessLevel(DocumentAccessLevel accessLevel) {
+        DocumentAccessLevel resolved = accessLevel != null ? accessLevel : DocumentAccessLevel.INTERNAL;
+        this.accessLevel = resolved;
+        this.minClearanceLevel = resolved.getMinClearanceLevel();
+    }
+
+    public int getMinClearanceLevel() {
+        return minClearanceLevel;
+    }
+
+    public String getDepartment() {
+        return department;
+    }
+
+    public void setDepartment(String department) {
+        this.department = (department == null || department.isBlank()) ? null : department.trim();
+    }
+
+    public UUID getOwnerUserId() {
+        return ownerUserId;
+    }
+
+    public void setOwnerUserId(UUID ownerUserId) {
+        this.ownerUserId = ownerUserId;
     }
 
     public String getErrorMessage() {

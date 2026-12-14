@@ -8,8 +8,12 @@ import com.agentra.backend.chat.model.AgentExecutionContext;
 import com.agentra.backend.chat.service.ChatService;
 import com.agentra.backend.common.exception.ResourceNotFoundException;
 import com.agentra.backend.security.AuthenticatedUser;
+import com.agentra.backend.user.dto.AuthResponse;
+import com.agentra.backend.user.dto.GoogleOAuthRequest;
+import com.agentra.backend.user.dto.LoginRequest;
 import com.agentra.backend.user.entity.User;
 import com.agentra.backend.user.repository.UserRepository;
+import com.agentra.backend.user.service.UserService;
 import com.agentra.backend.widget.dto.WidgetChatResponse;
 import com.agentra.backend.widget.dto.WidgetConfigResponse;
 import org.springframework.security.access.AccessDeniedException;
@@ -26,15 +30,18 @@ public class WidgetService {
     private final AgentRepository agentRepository;
     private final ChatService chatService;
     private final UserRepository userRepository;
+    private final UserService userService;
 
     public WidgetService(
             AgentRepository agentRepository,
             ChatService chatService,
-            UserRepository userRepository
+            UserRepository userRepository,
+            UserService userService
     ) {
         this.agentRepository = agentRepository;
         this.chatService = chatService;
         this.userRepository = userRepository;
+        this.userService = userService;
     }
 
     @Transactional(readOnly = true)
@@ -65,6 +72,37 @@ public class WidgetService {
         );
     }
 
+    @Transactional(readOnly = true)
+    public AuthResponse login(String embedKey, String requestOrigin, LoginRequest request) {
+        Agent agent = resolveActiveAgentAndValidateOrigin(embedKey, requestOrigin);
+        AuthResponse authResponse = userService.authenticate(request);
+        verifySameTenant(agent, authResponse);
+        return authResponse;
+    }
+
+    @Transactional
+    public AuthResponse loginWithGoogle(String embedKey, String requestOrigin, GoogleOAuthRequest request) {
+        Agent agent = resolveActiveAgentAndValidateOrigin(embedKey, requestOrigin);
+        AuthResponse authResponse = userService.authenticateWithGoogle(request.idToken());
+        verifySameTenant(agent, authResponse);
+        return authResponse;
+    }
+
+    private Agent resolveActiveAgentAndValidateOrigin(String embedKey, String requestOrigin) {
+        Agent agent = resolveAgent(embedKey);
+        if (!agent.isActive()) {
+            throw new AccessDeniedException("This assistant is currently inactive.");
+        }
+        validateOrigin(agent, requestOrigin);
+        return agent;
+    }
+
+    private void verifySameTenant(Agent agent, AuthResponse authResponse) {
+        if (authResponse.user() == null || !agent.getCompanyId().equals(authResponse.user().companyId())) {
+            throw new AccessDeniedException("You do not belong to this organization's workspace.");
+        }
+    }
+
     private AgentExecutionContext resolveExecutionContext(Agent agent, Authentication authentication) {
         boolean isLoggedIn = authentication != null
                 && authentication.isAuthenticated()
@@ -85,7 +123,9 @@ public class WidgetService {
                     user.getId(),
                     user.getName(),
                     user.getEmail(),
-                    user.getRole().name()
+                    user.getRole().name(),
+                    user.getRole().getClearanceLevel(),
+                    user.getDepartment()
             );
         }
 

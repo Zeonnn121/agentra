@@ -45,6 +45,8 @@ public class GetMyProfileTool implements AgentTool {
         profile.put("name", context.userName());
         profile.put("email", context.userEmail());
         profile.put("role", context.role());
+        profile.put("clearanceLevel", context.clearanceLevel());
+        profile.put("department", context.department());
         return ToolExecutionResult.of(profile);
     }
 }

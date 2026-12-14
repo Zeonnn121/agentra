@@ -1,5 +1,6 @@
 package com.agentra.backend.rag.repository;
 
+import com.agentra.backend.chat.model.AgentExecutionContext;
 import com.agentra.backend.rag.dto.TextChunk;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -68,7 +69,7 @@ public class DocumentChunkRepository {
     }
     @Transactional(readOnly = true)
     public List<RetrievedChunk> findSimilarChunks(
-            UUID companyId,
+            AgentExecutionContext context,
             float[] queryEmbedding,
             int topK,
             double similarityThreshold
@@ -81,6 +82,7 @@ public class DocumentChunkRepository {
         }
 
         String vectorLiteral = toPgVectorLiteral(queryEmbedding);
+        boolean isAdmin = context.isAdmin();
 
         String sql = """
                 SELECT
@@ -97,6 +99,9 @@ public class DocumentChunkRepository {
                    AND d.company_id = c.company_id
                 WHERE c.company_id = ?
                   AND d.status = 'COMPLETED'
+                  AND d.min_clearance_level <= ?
+                  AND (d.department IS NULL OR ? = TRUE OR LOWER(d.department) = LOWER(CAST(? AS VARCHAR)))
+                  AND (d.owner_user_id IS NULL OR ? = TRUE OR d.owner_user_id = CAST(? AS UUID))
                   AND (1 - (c.embedding <=> CAST(? AS vector))) >= ?
                 ORDER BY c.embedding <=> CAST(? AS vector) ASC
                 LIMIT ?
@@ -114,7 +119,12 @@ public class DocumentChunkRepository {
                         rs.getDouble("similarity")
                 ),
                 vectorLiteral,
-                companyId,
+                context.companyId(),
+                context.clearanceLevel(),
+                isAdmin,
+                context.department(),
+                isAdmin,
+                context.userId(),
                 vectorLiteral,
                 similarityThreshold,
                 vectorLiteral,

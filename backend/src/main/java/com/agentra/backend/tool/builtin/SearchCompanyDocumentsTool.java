@@ -69,7 +69,7 @@ public class SearchCompanyDocumentsTool implements AgentTool {
 
         String decryptedApiKey = aiConfigService.getDecryptedGeminiApiKey(context.companyId());
         List<RetrievedChunk> chunks = ragRetrievalService.retrieveRelevantChunks(
-                context.companyId(),
+                context,
                 decryptedApiKey,
                 query
         );

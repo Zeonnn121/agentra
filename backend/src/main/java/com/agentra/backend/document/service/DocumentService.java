@@ -2,10 +2,16 @@ package com.agentra.backend.document.service;
 
 import com.agentra.backend.common.exception.ResourceNotFoundException;
 import com.agentra.backend.document.dto.DocumentResponse;
+import com.agentra.backend.document.dto.UpdateDocumentAccessRequest;
 import com.agentra.backend.document.entity.Document;
+import com.agentra.backend.document.entity.DocumentAccessLevel;
 import com.agentra.backend.document.entity.DocumentStatus;
 import com.agentra.backend.document.repository.DocumentRepository;
 import com.agentra.backend.rag.service.DocumentIngestionService;
+import com.agentra.backend.user.entity.User;
+import com.agentra.backend.user.entity.UserRole;
+import com.agentra.backend.user.repository.UserRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -31,19 +37,49 @@ public class DocumentService {
     private final DocumentRepository documentRepository;
     private final SupabaseStorageService storageService;
     private final DocumentIngestionService ingestionService;
+    private final UserRepository userRepository;
 
     public DocumentService(
             DocumentRepository documentRepository,
             SupabaseStorageService storageService,
-            DocumentIngestionService ingestionService
+            DocumentIngestionService ingestionService,
+            UserRepository userRepository
     ) {
         this.documentRepository = documentRepository;
         this.storageService = storageService;
         this.ingestionService = ingestionService;
+        this.userRepository = userRepository;
     }
 
     @Transactional
-    public DocumentResponse uploadDocument(UUID companyId, UUID uploadedBy, MultipartFile file) {
+    public DocumentResponse uploadDocument(
+            UUID companyId,
+            UUID uploadedBy,
+            MultipartFile file,
+            DocumentAccessLevel accessLevel,
+            String department,
+            UUID ownerUserId
+    ) {
+        User uploader = loadCompanyUser(companyId, uploadedBy);
+        DocumentAccessLevel resolvedAccessLevel = accessLevel != null ? accessLevel : DocumentAccessLevel.INTERNAL;
+        String resolvedDepartment = normalizeDepartment(department);
+
+        if (uploader.getRole() == UserRole.MANAGER) {
+            if (resolvedAccessLevel == DocumentAccessLevel.ADMIN_ONLY) {
+                throw new AccessDeniedException("Managers cannot upload ADMIN_ONLY documents.");
+            }
+            if (resolvedDepartment == null) {
+                resolvedDepartment = uploader.getDepartment();
+            } else if (uploader.getDepartment() == null
+                    || !uploader.getDepartment().equalsIgnoreCase(resolvedDepartment)) {
+                throw new AccessDeniedException("Managers can only upload documents for their own department.");
+            }
+        } else if (uploader.getRole() != UserRole.COMPANY_ADMIN) {
+            throw new AccessDeniedException("Only Company Admins or Managers can upload documents.");
+        }
+
+        validateOwnerUser(companyId, ownerUserId);
+
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("File must not be empty.");
         }
@@ -89,6 +125,9 @@ public class DocumentService {
                 storagePath,
                 DocumentStatus.UPLOADED
         );
+        document.setAccessLevel(resolvedAccessLevel);
+        document.setDepartment(resolvedDepartment);
+        document.setOwnerUserId(ownerUserId);
 
         try {
             Document saved = documentRepository.save(document);
@@ -104,18 +143,51 @@ public class DocumentService {
     }
 
     @Transactional(readOnly = true)
-    public List<DocumentResponse> listCompanyDocuments(UUID companyId) {
-        return documentRepository.findAllByCompanyIdOrderByCreatedAtDesc(companyId)
+    public List<DocumentResponse> listCompanyDocuments(UUID companyId, UUID userId) {
+        User caller = loadCompanyUser(companyId, userId);
+        return documentRepository.findAccessibleDocuments(
+                        companyId,
+                        caller.getRole().getClearanceLevel(),
+                        caller.getRole() == UserRole.COMPANY_ADMIN,
+                        caller.getDepartment(),
+                        caller.getId()
+                )
                 .stream()
                 .map(DocumentResponse::from)
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public DocumentResponse getDocument(UUID companyId, UUID documentId) {
-        Document document = documentRepository.findByIdAndCompanyId(documentId, companyId)
+    public DocumentResponse getDocument(UUID companyId, UUID userId, UUID documentId) {
+        User caller = loadCompanyUser(companyId, userId);
+        Document document = documentRepository.findAccessibleById(
+                        documentId,
+                        companyId,
+                        caller.getRole().getClearanceLevel(),
+                        caller.getRole() == UserRole.COMPANY_ADMIN,
+                        caller.getDepartment(),
+                        caller.getId()
+                )
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found with id: " + documentId));
         return DocumentResponse.from(document);
+    }
+
+    @Transactional
+    public DocumentResponse updateDocumentAccess(
+            UUID companyId,
+            UUID documentId,
+            UpdateDocumentAccessRequest request
+    ) {
+        Document document = documentRepository.findByIdAndCompanyId(documentId, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Document not found with id: " + documentId));
+
+        validateOwnerUser(companyId, request.ownerUserId());
+
+        document.setAccessLevel(request.accessLevel());
+        document.setDepartment(request.department());
+        document.setOwnerUserId(request.ownerUserId());
+
+        return DocumentResponse.from(documentRepository.save(document));
     }
 
     @Transactional
@@ -178,6 +250,28 @@ public class DocumentService {
             case "text/markdown" -> "MD";
             default -> "TXT";
         };
+    }
+
+    private User loadCompanyUser(UUID companyId, UUID userId) {
+        return userRepository.findById(userId)
+                .filter(user -> user.getCompanyId().equals(companyId))
+                .orElseThrow(() -> new ResourceNotFoundException("User not found in this company workspace."));
+    }
+
+    private void validateOwnerUser(UUID companyId, UUID ownerUserId) {
+        if (ownerUserId == null) {
+            return;
+        }
+        boolean existsInCompany = userRepository.findById(ownerUserId)
+                .map(user -> user.getCompanyId().equals(companyId))
+                .orElse(false);
+        if (!existsInCompany) {
+            throw new IllegalArgumentException("Owner user not found in this company workspace.");
+        }
+    }
+
+    private String normalizeDepartment(String department) {
+        return (department == null || department.isBlank()) ? null : department.trim();
     }
 
     private String sanitizeFileName(String fileName) {

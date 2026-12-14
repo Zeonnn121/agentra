@@ -3,6 +3,7 @@ package com.agentra.backend.user.controller;
 import com.agentra.backend.security.AuthenticatedUser;
 import com.agentra.backend.user.dto.CreateTeamMemberRequest;
 import com.agentra.backend.user.dto.UpdateTeamMemberRequest;
+import com.agentra.backend.user.dto.UpdateUserAccessRequest;
 import com.agentra.backend.user.dto.UserResponse;
 import com.agentra.backend.user.service.TeamService;
 import jakarta.validation.Valid;
@@ -57,6 +58,21 @@ public class UserController {
                 currentUser.companyId(),
                 currentUser.userId(),
                 id,
+                request
+        );
+        return ResponseEntity.ok(response);
+    }
+
+    @PatchMapping("/{userId}/access")
+    public ResponseEntity<UserResponse> updateUserAccess(
+            @PathVariable UUID userId,
+            @Valid @RequestBody UpdateUserAccessRequest request,
+            @AuthenticationPrincipal AuthenticatedUser currentUser
+    ) {
+        UserResponse response = teamService.updateUserAccess(
+                currentUser.companyId(),
+                currentUser.userId(),
+                userId,
                 request
         );
         return ResponseEntity.ok(response);

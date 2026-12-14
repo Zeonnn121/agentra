@@ -2,6 +2,7 @@ package com.agentra.backend.user.controller;
 
 import com.agentra.backend.security.AuthenticatedUser;
 import com.agentra.backend.user.dto.AuthResponse;
+import com.agentra.backend.user.dto.GoogleOAuthRequest;
 import com.agentra.backend.user.dto.LoginRequest;
 import com.agentra.backend.user.dto.RegisterUserRequest;
 import com.agentra.backend.user.dto.UserResponse;
@@ -35,6 +36,12 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         AuthResponse response = userService.authenticate(request);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/oauth/google")
+    public ResponseEntity<AuthResponse> loginWithGoogle(@Valid @RequestBody GoogleOAuthRequest request) {
+        AuthResponse response = userService.authenticateWithGoogle(request.idToken());
         return ResponseEntity.ok(response);
     }
 

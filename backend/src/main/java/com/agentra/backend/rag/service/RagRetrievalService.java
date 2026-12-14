@@ -1,5 +1,6 @@
 package com.agentra.backend.rag.service;
 
+import com.agentra.backend.chat.model.AgentExecutionContext;
 import com.agentra.backend.embedding.client.GeminiEmbeddingClient;
 import com.agentra.backend.rag.dto.RetrievedChunk;
 import com.agentra.backend.rag.repository.DocumentChunkRepository;
@@ -10,7 +11,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 
 @Service
 public class RagRetrievalService {
@@ -33,12 +33,12 @@ public class RagRetrievalService {
     }
 
     public List<RetrievedChunk> retrieveRelevantChunks(
-            UUID companyId,
+            AgentExecutionContext context,
             String decryptedGeminiApiKey,
             String question
     ) {
         return retrieveRelevantChunks(
-                companyId,
+                context,
                 decryptedGeminiApiKey,
                 question,
                 defaultTopK,
@@ -47,7 +47,7 @@ public class RagRetrievalService {
     }
 
     public List<RetrievedChunk> retrieveRelevantChunks(
-            UUID companyId,
+            AgentExecutionContext context,
             String decryptedGeminiApiKey,
             String question,
             int topK,
@@ -58,7 +58,7 @@ public class RagRetrievalService {
         // Fetch slightly more candidates than topK so deduplication still leaves up to topK unique chunks
         int fetchLimit = Math.min(topK * 2, 20);
         List<RetrievedChunk> rawMatches = chunkRepository.findSimilarChunks(
-                companyId,
+                context,
                 queryVector,
                 fetchLimit,
                 similarityThreshold

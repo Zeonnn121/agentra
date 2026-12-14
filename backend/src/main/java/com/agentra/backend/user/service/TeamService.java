@@ -4,6 +4,7 @@ import com.agentra.backend.common.exception.DuplicateResourceException;
 import com.agentra.backend.common.exception.ResourceNotFoundException;
 import com.agentra.backend.user.dto.CreateTeamMemberRequest;
 import com.agentra.backend.user.dto.UpdateTeamMemberRequest;
+import com.agentra.backend.user.dto.UpdateUserAccessRequest;
 import com.agentra.backend.user.dto.UserResponse;
 import com.agentra.backend.user.entity.User;
 import com.agentra.backend.user.entity.UserRole;
@@ -57,6 +58,7 @@ public class TeamService {
                 passwordEncoder.encode(request.password()),
                 request.role()
         );
+        member.setDepartment(request.department());
 
         return UserResponse.from(userRepository.save(member));
     }
@@ -100,9 +102,46 @@ public class TeamService {
         if (request.role() != null) {
             member.setRole(request.role());
         }
+        if (request.department() != null) {
+            member.setDepartment(request.department());
+        }
         if (request.isActive() != null) {
             member.setActive(request.isActive());
         }
+
+        return UserResponse.from(userRepository.save(member));
+    }
+
+    @Transactional
+    public UserResponse updateUserAccess(
+            UUID companyId,
+            UUID actingUserId,
+            UUID userId,
+            UpdateUserAccessRequest request
+    ) {
+        User member = userRepository.findById(userId)
+                .filter(user -> user.getCompanyId().equals(companyId))
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Team member not found with id: " + userId
+                ));
+
+        if (member.getRole() == UserRole.SUPER_ADMIN) {
+            throw new AccessDeniedException(
+                    "Super admin accounts cannot be managed from a company workspace."
+            );
+        }
+
+        if (request.role() == UserRole.SUPER_ADMIN) {
+            throw new AccessDeniedException("Cannot assign the SUPER_ADMIN role.");
+        }
+
+        boolean isSelf = member.getId().equals(actingUserId);
+        if (isSelf && request.role() != member.getRole()) {
+            throw new AccessDeniedException("You cannot change your own role.");
+        }
+
+        member.setRole(request.role());
+        member.setDepartment(request.department());
 
         return UserResponse.from(userRepository.save(member));
     }

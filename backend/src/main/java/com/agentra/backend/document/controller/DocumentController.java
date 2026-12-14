@@ -1,16 +1,21 @@
 package com.agentra.backend.document.controller;
 
 import com.agentra.backend.document.dto.DocumentResponse;
+import com.agentra.backend.document.dto.UpdateDocumentAccessRequest;
+import com.agentra.backend.document.entity.DocumentAccessLevel;
 import com.agentra.backend.document.service.DocumentService;
 import com.agentra.backend.security.AuthenticatedUser;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,12 +37,18 @@ public class DocumentController {
     @PostMapping(value = {"", "/upload"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<DocumentResponse> uploadDocument(
             @AuthenticationPrincipal AuthenticatedUser currentUser,
-            @RequestParam("file") MultipartFile file
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "accessLevel", required = false) DocumentAccessLevel accessLevel,
+            @RequestParam(value = "department", required = false) String department,
+            @RequestParam(value = "ownerUserId", required = false) UUID ownerUserId
     ) {
         DocumentResponse response = documentService.uploadDocument(
                 currentUser.companyId(),
                 currentUser.userId(),
-                file
+                file,
+                accessLevel,
+                department,
+                ownerUserId
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -46,7 +57,10 @@ public class DocumentController {
     public ResponseEntity<List<DocumentResponse>> listDocuments(
             @AuthenticationPrincipal AuthenticatedUser currentUser
     ) {
-        return ResponseEntity.ok(documentService.listCompanyDocuments(currentUser.companyId()));
+        return ResponseEntity.ok(documentService.listCompanyDocuments(
+                currentUser.companyId(),
+                currentUser.userId()
+        ));
     }
 
     @GetMapping("/{id}")
@@ -54,7 +68,24 @@ public class DocumentController {
             @AuthenticationPrincipal AuthenticatedUser currentUser,
             @PathVariable UUID id
     ) {
-        return ResponseEntity.ok(documentService.getDocument(currentUser.companyId(), id));
+        return ResponseEntity.ok(documentService.getDocument(
+                currentUser.companyId(),
+                currentUser.userId(),
+                id
+        ));
+    }
+
+    @PatchMapping("/{id}/access")
+    public ResponseEntity<DocumentResponse> updateDocumentAccess(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateDocumentAccessRequest request
+    ) {
+        return ResponseEntity.ok(documentService.updateDocumentAccess(
+                currentUser.companyId(),
+                id,
+                request
+        ));
     }
 
     @DeleteMapping("/{id}")

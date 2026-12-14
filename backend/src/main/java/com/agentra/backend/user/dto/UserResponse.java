@@ -12,6 +12,8 @@ public record UserResponse(
         String name,
         String email,
         UserRole role,
+        String department,
+        String oauthProvider,
         boolean isActive,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt
@@ -23,6 +25,8 @@ public record UserResponse(
                 user.getName(),
                 user.getEmail(),
                 user.getRole(),
+                user.getDepartment(),
+                user.getOauthProvider(),
                 user.isActive(),
                 user.getCreatedAt(),
                 user.getUpdatedAt()

@@ -1,6 +1,7 @@
 package com.agentra.backend.document.dto;
 
 import com.agentra.backend.document.entity.Document;
+import com.agentra.backend.document.entity.DocumentAccessLevel;
 import com.agentra.backend.document.entity.DocumentStatus;
 
 import java.time.OffsetDateTime;
@@ -16,6 +17,10 @@ public record DocumentResponse(
         long fileSize,
         String storagePath,
         DocumentStatus status,
+        DocumentAccessLevel accessLevel,
+        int minClearanceLevel,
+        String department,
+        UUID ownerUserId,
         String errorMessage,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt
@@ -31,6 +36,10 @@ public record DocumentResponse(
                 doc.getFileSize(),
                 doc.getStoragePath(),
                 doc.getStatus(),
+                doc.getAccessLevel(),
+                doc.getMinClearanceLevel(),
+                doc.getDepartment(),
+                doc.getOwnerUserId(),
                 doc.getErrorMessage(),
                 doc.getCreatedAt(),
                 doc.getUpdatedAt()
