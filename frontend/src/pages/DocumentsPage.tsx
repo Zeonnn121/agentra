@@ -20,7 +20,7 @@ import { AccessLevelBadge, Badge, DocumentStatusBadge, FileTypeBadge } from '../
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
-import { ErrorNotice, FormField, inputClass } from '../components/FormField'
+import { ErrorNotice, FormField, inputClass, selectClass } from '../components/FormField'
 import { FileDropzone } from '../components/FileDropzone'
 import { PageHeader, SectionCard } from '../components/PageHeader'
 import { InlineLoader, Spinner } from '../components/Spinner'
@@ -214,7 +214,7 @@ export function DocumentsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="reveal space-y-6">
       <PageHeader
         title="Knowledge base"
         description="Documents indexed for retrieval-augmented answers. Text is extracted, chunked and embedded, then cited in chat."
@@ -250,7 +250,7 @@ export function DocumentsPage() {
               <FormField id="upload-access-level" label="Access level">
                 <select
                   id="upload-access-level"
-                  className={inputClass}
+                  className={selectClass}
                   value={uploadAccessLevel}
                   disabled={uploading}
                   onChange={(event) =>
@@ -300,7 +300,7 @@ export function DocumentsPage() {
                 >
                   <select
                     id="upload-owner"
-                    className={inputClass}
+                    className={selectClass}
                     value={uploadOwnerUserId}
                     disabled={uploading}
                     onChange={(event) => setUploadOwnerUserId(event.target.value)}
@@ -317,12 +317,16 @@ export function DocumentsPage() {
             </div>
           </SectionCard>
 
-          <FileDropzone disabled={uploading} uploading={uploading} onFile={(file) => void handleFile(file)} />
+          <FileDropzone
+            disabled={uploading}
+            uploading={uploading}
+            onFile={(file) => void handleFile(file)}
+          />
           {uploadError ? <ErrorNotice message={uploadError} /> : null}
         </div>
       ) : (
-        <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 shadow-sm">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+        <div className="flex items-start gap-3 rounded-xl border border-hairline bg-paper px-4 py-3 text-sm text-ink-soft">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
           <p className="leading-relaxed">
             Read-only access. Only documents matching your clearance level and department are shown.
           </p>
@@ -352,7 +356,7 @@ export function DocumentsPage() {
               <FormField id="edit-access-level" label="Access level">
                 <select
                   id="edit-access-level"
-                  className={inputClass}
+                  className={selectClass}
                   value={editAccessLevel}
                   disabled={savingAccess}
                   onChange={(event) =>
@@ -383,7 +387,7 @@ export function DocumentsPage() {
               <FormField id="edit-owner" label="Personal owner (optional)">
                 <select
                   id="edit-owner"
-                  className={inputClass}
+                  className={selectClass}
                   value={editOwnerUserId}
                   disabled={savingAccess}
                   onChange={(event) => setEditOwnerUserId(event.target.value)}
@@ -397,7 +401,7 @@ export function DocumentsPage() {
                 </select>
               </FormField>
             </div>
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 border-t border-hairline pt-4">
               <Button
                 variant="secondary"
                 onClick={() => setEditingDoc(null)}
@@ -414,20 +418,20 @@ export function DocumentsPage() {
       ) : null}
 
       {pendingCount > 0 ? (
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          <Spinner className="h-3.5 w-3.5 text-indigo-500" />
+        <div className="flex items-center gap-2 text-xs text-ink-soft">
+          <Spinner className="h-3.5 w-3.5 text-accent" />
           <span>Auto-refreshing every 3 seconds while documents are ingesting.</span>
         </div>
       ) : null}
 
       {loadError ? <ErrorNotice message={loadError} onRetry={() => void loadDocuments()} /> : null}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-hairline bg-paper">
         {loading ? (
           <InlineLoader label="Loading documents…" />
         ) : documents.length === 0 ? (
           <EmptyState
-            icon={<UploadCloud className="h-6 w-6" aria-hidden="true" />}
+            icon={<UploadCloud className="h-5 w-5" aria-hidden="true" />}
             title="No documents yet"
             description={
               canUpload
@@ -437,9 +441,9 @@ export function DocumentsPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-sm">
-              <thead className="bg-slate-50/80">
-                <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <table className="min-w-full text-sm">
+              <thead className="border-b border-hairline bg-stone/60">
+                <tr className="text-left text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
                   <th scope="col" className="px-5 py-3">
                     Document
                   </th>
@@ -460,33 +464,33 @@ export function DocumentsPage() {
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-hairline">
                 {documents.map((document) => {
                   const busy = busyDocumentId === document.id
                   const canReprocess = document.status !== 'PROCESSING' && !busy
 
                   return (
-                    <tr key={document.id} className="align-top transition hover:bg-slate-50/60">
+                    <tr key={document.id} className="align-top transition-colors duration-150 hover:bg-stone/40">
                       <td className="px-5 py-4">
                         <div className="flex items-start gap-3">
-                          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
+                          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-hairline bg-stone text-ink-soft">
                             <FileText className="h-4 w-4" aria-hidden="true" />
                           </span>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <span
-                                className="max-w-[22rem] truncate font-medium text-slate-900"
+                                className="max-w-[22rem] truncate font-medium text-ink"
                                 title={document.fileName}
                               >
                                 {document.fileName}
                               </span>
                               <FileTypeBadge fileType={document.fileType} />
                             </div>
-                            <p className="mt-0.5 text-xs text-slate-500">
+                            <p className="mt-0.5 text-xs tabular-nums text-ink-soft">
                               {formatBytes(document.fileSize)} · uploaded {formatTimeAgo(document.createdAt)}
                             </p>
                             {document.status === 'FAILED' && document.errorMessage ? (
-                              <p className="mt-2 flex max-w-xl items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-2 text-xs leading-relaxed text-rose-700">
+                              <p className="mt-2 flex max-w-xl items-start gap-1.5 rounded-md border border-crimson/20 bg-crimson-tint px-2.5 py-2 text-xs leading-relaxed text-crimson">
                                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 <span>{document.errorMessage}</span>
                               </p>
@@ -498,11 +502,11 @@ export function DocumentsPage() {
                       <td className="px-5 py-4">
                         <div className="flex flex-col items-start gap-1">
                           <AccessLevelBadge accessLevel={document.accessLevel ?? 'INTERNAL'} />
-                          <span className="text-xs text-slate-500">
+                          <span className="text-xs text-ink-soft">
                             {document.department ? document.department : 'All departments'}
                           </span>
                           {document.ownerUserId ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-indigo-600">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent">
                               <Lock className="h-3 w-3" aria-hidden="true" />
                               Personal doc
                             </span>
@@ -514,12 +518,12 @@ export function DocumentsPage() {
                         <div className="flex items-center gap-2">
                           <DocumentStatusBadge status={document.status} />
                           {document.status === 'PROCESSING' ? (
-                            <Spinner className="h-3.5 w-3.5 text-amber-500" />
+                            <Spinner className="h-3.5 w-3.5 text-ochre" />
                           ) : null}
                         </div>
                       </td>
 
-                      <td className="whitespace-nowrap px-5 py-4 text-xs text-slate-500">
+                      <td className="whitespace-nowrap px-5 py-4 text-xs tabular-nums text-ink-soft">
                         {formatDateTime(document.createdAt)}
                       </td>
 
@@ -558,7 +562,7 @@ export function DocumentsPage() {
                               variant="ghost"
                               size="sm"
                               onClick={() => setPendingDelete(document)}
-                              className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                              className="text-crimson hover:bg-crimson-tint hover:text-crimson"
                               aria-label={`Delete ${document.fileName}`}
                               icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
                             >
@@ -576,7 +580,7 @@ export function DocumentsPage() {
         )}
       </div>
 
-      <div className="flex items-start gap-2 text-xs leading-relaxed text-slate-400">
+      <div className="flex items-start gap-2 text-xs leading-relaxed text-ink-faint">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <p>
           Deleting a document removes the original file from storage and cascades to its vector

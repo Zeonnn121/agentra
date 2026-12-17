@@ -48,7 +48,7 @@ export function CompaniesPage() {
   }, [companies, query])
 
   return (
-    <div className="space-y-6">
+    <div className="reveal space-y-6">
       <PageHeader
         title="Companies directory"
         description="Every tenant registered on the platform. Each company has an isolated knowledge base and agent."
@@ -71,7 +71,7 @@ export function CompaniesPage() {
 
       <div className="relative max-w-sm">
         <Search
-          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint"
           aria-hidden="true"
         />
         <label htmlFor="company-search" className="sr-only">
@@ -87,18 +87,18 @@ export function CompaniesPage() {
         />
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-hairline bg-paper">
         {loading ? (
           <InlineLoader label="Loading companies…" />
         ) : companies.length === 0 ? (
           <EmptyState
-            icon={<Building2 className="h-6 w-6" aria-hidden="true" />}
+            icon={<Building2 className="h-5 w-5" aria-hidden="true" />}
             title="No companies registered"
             description="Tenants appear here as soon as a company completes onboarding."
           />
         ) : filteredCompanies.length === 0 ? (
           <EmptyState
-            icon={<Search className="h-6 w-6" aria-hidden="true" />}
+            icon={<Search className="h-5 w-5" aria-hidden="true" />}
             title="No matches"
             description={`No company matches “${query.trim()}”. Try a different name, slug or ID.`}
             action={
@@ -109,9 +109,9 @@ export function CompaniesPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-sm">
-              <thead className="bg-slate-50/80">
-                <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <table className="min-w-full text-sm">
+              <thead className="border-b border-hairline bg-stone/60">
+                <tr className="text-left text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
                   <th scope="col" className="px-5 py-3">
                     Company
                   </th>
@@ -126,30 +126,36 @@ export function CompaniesPage() {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-hairline">
                 {filteredCompanies.map((company) => (
-                  <tr key={company.id} className="transition hover:bg-slate-50/60">
+                  <tr
+                    key={company.id}
+                    className="transition-colors duration-150 hover:bg-stone/40"
+                  >
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-hairline bg-stone text-ink-soft">
                           <Building2 className="h-4 w-4" aria-hidden="true" />
                         </span>
-                        <span className="max-w-[18rem] truncate font-medium text-slate-900" title={company.name}>
+                        <span
+                          className="max-w-[18rem] truncate font-medium text-ink"
+                          title={company.name}
+                        >
                           {company.name}
                         </span>
                       </div>
                     </td>
                     <td className="px-5 py-4">
-                      <span className="rounded-md bg-slate-100 px-2 py-1 font-mono text-xs text-slate-600">
+                      <span className="rounded-md border border-hairline bg-stone px-2 py-0.5 font-mono text-xs text-ink">
                         {company.slug}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-5 py-4 text-xs text-slate-500">
+                    <td className="whitespace-nowrap px-5 py-4 text-xs tabular-nums text-ink-soft">
                       {formatDate(company.createdAt)}
                     </td>
                     <td className="px-5 py-4">
                       <span
-                        className="block max-w-[14rem] truncate font-mono text-xs text-slate-500"
+                        className="block max-w-[14rem] truncate font-mono text-xs text-ink-soft"
                         title={company.id}
                       >
                         {company.id}
@@ -164,7 +170,7 @@ export function CompaniesPage() {
       </div>
 
       {!loading && companies.length > 0 ? (
-        <p className="text-xs text-slate-400">
+        <p className="text-xs tabular-nums text-ink-faint">
           Showing {filteredCompanies.length} of {companies.length} tenants. Company data stays
           isolated per tenant; no cross-company documents are exposed.
         </p>

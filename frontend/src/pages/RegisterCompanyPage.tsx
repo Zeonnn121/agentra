@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Building2, CheckCircle2, Sparkles, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Building2, CheckCircle2, UserRound } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { api, ApiError, describeApiError } from '../lib/api'
@@ -122,205 +122,251 @@ export function RegisterCompanyPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 px-4 py-10 sm:px-6">
-      <div className="mx-auto w-full max-w-2xl">
-        <div className="mb-8 flex items-center justify-between gap-4">
-          <Link to="/login" className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md">
-              <Sparkles className="h-5 w-5" aria-hidden="true" />
+    <div className="min-h-screen bg-paper">
+      <div className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-4 py-6 sm:px-8 sm:py-8">
+        <header className="flex items-center justify-between gap-4 border-b border-hairline pb-5">
+          <Link
+            to="/login"
+            className="flex items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <span
+              aria-hidden="true"
+              className="flex h-9 w-9 items-center justify-center rounded-md bg-ink font-display text-lg font-semibold leading-none text-paper"
+            >
+              A
             </span>
             <span>
-              <span className="block text-base font-semibold tracking-tight text-slate-900">
+              <span className="block font-display text-lg font-semibold leading-tight tracking-[-0.02em] text-ink">
                 Agentra
               </span>
-              <span className="block text-xs text-slate-500">Company onboarding</span>
+              <span className="block text-[10px] font-medium uppercase tracking-[0.16em] text-ink-faint">
+                Company onboarding
+              </span>
             </span>
           </Link>
 
           <Link
             to="/login"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition hover:text-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-ink-soft transition-colors duration-150 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Back to sign in
           </Link>
-        </div>
+        </header>
 
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-100 px-6 py-6 sm:px-8">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-              Create your Agentra workspace
-            </h1>
-            <p className="mt-1 text-sm leading-relaxed text-slate-500">
-              Register your company and its first administrator. A default inactive AI agent is
-              created with the workspace.
+        <div className="grid flex-1 gap-10 py-8 lg:grid-cols-[0.8fr_1.4fr] lg:gap-14 lg:py-12">
+          <aside className="reveal max-w-sm">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
+              New workspace
             </p>
-          </div>
+            <h1 className="mt-3 font-display text-3xl font-semibold leading-[1.1] tracking-[-0.025em] text-ink sm:text-4xl">
+              Set up your company's private agent.
+            </h1>
+            <p className="mt-4 text-sm leading-relaxed text-ink-soft">
+              Register the company, then create its first administrator. A default inactive AI agent
+              is created with the workspace.
+            </p>
 
-          <form className="space-y-7 px-6 py-6 sm:px-8" onSubmit={handleSubmit} noValidate>
-            {error ? <ErrorNotice message={error} /> : null}
+            <ol className="mt-8 border-t border-hairline">
+              <li className="flex gap-4 border-b border-hairline py-4">
+                <span className="font-mono text-xs text-accent">01</span>
+                <div>
+                  <p className="text-sm font-medium text-ink">Company details</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">
+                    Name and workspace slug.
+                  </p>
+                </div>
+              </li>
+              <li className="flex gap-4 border-b border-hairline py-4">
+                <span className="font-mono text-xs text-accent">02</span>
+                <div>
+                  <p className="text-sm font-medium text-ink">Administrator account</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">
+                    The first Company Admin. You can add employees after signing in.
+                  </p>
+                </div>
+              </li>
+            </ol>
+          </aside>
 
-            {createdCompany ? (
-              <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <p className="leading-relaxed">
-                  <span className="font-semibold">{createdCompany.name}</span> is registered
-                  {''} (workspace slug <span className="font-mono text-xs">{createdCompany.slug}</span>
-                  ). Finish by creating the administrator account.
+          <main className="reveal reveal-1">
+            <div className="rounded-xl border border-hairline bg-paper">
+              <div className="border-b border-hairline px-6 py-6 sm:px-8">
+                <h2 className="font-display text-2xl font-semibold tracking-[-0.025em] text-ink">
+                  Create your Agentra workspace
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
+                  Two short steps. You will be able to sign in right after.
                 </p>
               </div>
-            ) : null}
 
-            <fieldset className="space-y-4" disabled={submitting || createdCompany !== null}>
-              <legend className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-600">
-                  1
-                </span>
-                Company details
-              </legend>
+              <form className="space-y-7 px-6 py-6 sm:px-8" onSubmit={handleSubmit} noValidate>
+                {error ? <ErrorNotice message={error} /> : null}
 
-              <FormField
-                id="company-name"
-                label="Company name"
-                error={fieldErrors.name}
-                hint="Shown to everyone in your workspace."
-              >
-                <input
-                  id="company-name"
-                  name="companyName"
-                  type="text"
-                  className={inputClass}
-                  placeholder="Acme Technologies"
-                  autoComplete="organization"
-                  value={companyName}
-                  onChange={(event) => handleCompanyNameChange(event.target.value)}
-                />
-              </FormField>
+                {createdCompany ? (
+                  <div className="flex items-start gap-3 rounded-lg border border-sage/25 bg-sage-tint px-4 py-3 text-sm text-sage">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <p className="leading-relaxed">
+                      <span className="font-semibold">{createdCompany.name}</span> is registered
+                      (workspace slug{' '}
+                      <span className="font-mono text-xs">{createdCompany.slug}</span>). Finish by
+                      creating the administrator account.
+                    </p>
+                  </div>
+                ) : null}
 
-              <FormField
-                id="company-slug"
-                label="Workspace slug"
-                error={fieldErrors.slug}
-                hint="Lowercase letters, numbers and single hyphens."
-              >
-                <div className="flex items-center rounded-xl border border-slate-200 bg-white shadow-sm focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-500/10">
-                  <span className="pl-3.5 pr-1 text-sm text-slate-400">agentra/</span>
-                  <input
+                <fieldset className="space-y-4" disabled={submitting || createdCompany !== null}>
+                  <legend className="flex items-center gap-2.5 font-display text-lg font-medium tracking-[-0.02em] text-ink">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-md border border-accent/25 bg-accent-tint font-mono text-xs font-medium text-accent">
+                      1
+                    </span>
+                    Company details
+                  </legend>
+
+                  <FormField
+                    id="company-name"
+                    label="Company name"
+                    error={fieldErrors.name}
+                    hint="Shown to everyone in your workspace."
+                  >
+                    <input
+                      id="company-name"
+                      name="companyName"
+                      type="text"
+                      className={inputClass}
+                      placeholder="Acme Technologies"
+                      autoComplete="organization"
+                      value={companyName}
+                      onChange={(event) => handleCompanyNameChange(event.target.value)}
+                    />
+                  </FormField>
+
+                  <FormField
                     id="company-slug"
-                    name="slug"
-                    type="text"
-                    className="w-full rounded-r-xl border-0 bg-transparent px-0 py-2.5 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
-                    placeholder="acme-tech"
-                    value={slug}
-                    onChange={(event) => {
-                      setSlugTouched(true)
-                      setSlug(slugify(event.target.value))
-                    }}
-                  />
-                </div>
-              </FormField>
-            </fieldset>
+                    label="Workspace slug"
+                    error={fieldErrors.slug}
+                    hint="Lowercase letters, numbers and single hyphens."
+                  >
+                    <div className="flex items-center rounded-lg border border-hairline bg-paper transition-colors duration-150 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
+                      <span className="pl-3.5 pr-1 font-mono text-xs text-ink-faint">agentra/</span>
+                      <input
+                        id="company-slug"
+                        name="slug"
+                        type="text"
+                        className="w-full rounded-r-lg border-0 bg-transparent px-0 py-2.5 pr-3.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:outline-none"
+                        placeholder="acme-tech"
+                        value={slug}
+                        onChange={(event) => {
+                          setSlugTouched(true)
+                          setSlug(slugify(event.target.value))
+                        }}
+                      />
+                    </div>
+                  </FormField>
+                </fieldset>
 
-            <div className="border-t border-slate-100" />
+                <div className="border-t border-hairline" />
 
-            <fieldset className="space-y-4" disabled={submitting}>
-              <legend className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-600">
-                  2
-                </span>
-                Administrator account
-              </legend>
+                <fieldset className="space-y-4" disabled={submitting}>
+                  <legend className="flex items-center gap-2.5 font-display text-lg font-medium tracking-[-0.02em] text-ink">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-md border border-accent/25 bg-accent-tint font-mono text-xs font-medium text-accent">
+                      2
+                    </span>
+                    Administrator account
+                  </legend>
 
-              <div className="flex items-start gap-3 rounded-xl bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-500">
-                <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
-                This account gets full access to documents, agent settings and the Gemini BYOK
-                configuration.
-              </div>
+                  <div className="flex items-start gap-3 rounded-lg border border-hairline bg-stone px-4 py-3 text-xs leading-relaxed text-ink-soft">
+                    <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
+                    This account gets full access to documents, agent settings and the Gemini BYOK
+                    configuration.
+                  </div>
 
-              <FormField
-                id="admin-name"
-                label="Full name"
-                error={fieldErrors.adminName ?? fieldErrors.name}
-              >
-                <div className="relative">
-                  <UserRound
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                    aria-hidden="true"
-                  />
-                  <input
+                  <FormField
                     id="admin-name"
-                    name="adminName"
-                    type="text"
-                    autoComplete="name"
-                    className={`${inputClass} pl-10`}
-                    placeholder="Admin User"
-                    value={adminName}
-                    onChange={(event) => setAdminName(event.target.value)}
-                  />
-                </div>
-              </FormField>
+                    label="Full name"
+                    error={fieldErrors.adminName ?? fieldErrors.name}
+                  >
+                    <div className="relative">
+                      <UserRound
+                        className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="admin-name"
+                        name="adminName"
+                        type="text"
+                        autoComplete="name"
+                        className={`${inputClass} pl-10`}
+                        placeholder="Admin User"
+                        value={adminName}
+                        onChange={(event) => setAdminName(event.target.value)}
+                      />
+                    </div>
+                  </FormField>
 
-              <FormField id="admin-email" label="Work email" error={fieldErrors.email}>
-                <input
-                  id="admin-email"
-                  name="adminEmail"
-                  type="email"
-                  autoComplete="email"
-                  className={inputClass}
-                  placeholder="admin@acmetech.com"
-                  value={adminEmail}
-                  onChange={(event) => setAdminEmail(event.target.value)}
-                />
-              </FormField>
+                  <FormField id="admin-email" label="Work email" error={fieldErrors.email}>
+                    <input
+                      id="admin-email"
+                      name="adminEmail"
+                      type="email"
+                      autoComplete="email"
+                      className={inputClass}
+                      placeholder="admin@acmetech.com"
+                      value={adminEmail}
+                      onChange={(event) => setAdminEmail(event.target.value)}
+                    />
+                  </FormField>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField
-                  id="admin-password"
-                  label="Password"
-                  error={fieldErrors.password}
-                  hint="8–72 characters."
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormField
+                      id="admin-password"
+                      label="Password"
+                      error={fieldErrors.password}
+                      hint="8–72 characters."
+                    >
+                      <input
+                        id="admin-password"
+                        name="password"
+                        type="password"
+                        autoComplete="new-password"
+                        className={inputClass}
+                        placeholder="••••••••"
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField id="admin-confirm" label="Confirm password">
+                      <input
+                        id="admin-confirm"
+                        name="confirmPassword"
+                        type="password"
+                        autoComplete="new-password"
+                        className={inputClass}
+                        placeholder="••••••••"
+                        value={confirmPassword}
+                        onChange={(event) => setConfirmPassword(event.target.value)}
+                      />
+                    </FormField>
+                  </div>
+                </fieldset>
+
+                <Button
+                  type="submit"
+                  className="w-full"
+                  loading={submitting}
+                  icon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
                 >
-                  <input
-                    id="admin-password"
-                    name="password"
-                    type="password"
-                    autoComplete="new-password"
-                    className={inputClass}
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                  />
-                </FormField>
+                  {createdCompany ? 'Create administrator account' : 'Create workspace'}
+                </Button>
 
-                <FormField id="admin-confirm" label="Confirm password">
-                  <input
-                    id="admin-confirm"
-                    name="confirmPassword"
-                    type="password"
-                    autoComplete="new-password"
-                    className={inputClass}
-                    placeholder="••••••••"
-                    value={confirmPassword}
-                    onChange={(event) => setConfirmPassword(event.target.value)}
-                  />
-                </FormField>
-              </div>
-            </fieldset>
-
-            <Button
-              type="submit"
-              className="w-full"
-              loading={submitting}
-              icon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
-            >
-              {createdCompany ? 'Create administrator account' : 'Create workspace'}
-            </Button>
-
-            <p className="text-center text-xs leading-relaxed text-slate-400">
-              By creating a workspace you become its first Company Admin. You can invite employees
-              once signed in.
-            </p>
-          </form>
+                <p className="text-center text-xs leading-relaxed text-ink-faint">
+                  By creating a workspace you become its first Company Admin. You can invite
+                  employees once signed in.
+                </p>
+              </form>
+            </div>
+          </main>
         </div>
       </div>
     </div>

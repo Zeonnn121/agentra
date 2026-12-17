@@ -25,6 +25,9 @@ import { PageHeader, SectionCard } from '../components/PageHeader'
 import { InlineLoader, Spinner } from '../components/Spinner'
 import type { McpServerRecord, McpTestResult } from '../types'
 
+const checkboxClass =
+  'h-4 w-4 shrink-0 rounded border-hairline accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+
 export function McpServersPage() {
   const toast = useToast()
 
@@ -236,7 +239,7 @@ export function McpServersPage() {
   const activeCount = servers.filter((s) => s.isActive).length
 
   return (
-    <div className="space-y-6">
+    <div className="reveal space-y-6">
       <PageHeader
         title="MCP servers"
         description="Connect external Model Context Protocol (MCP) tool servers so your company agent can query live systems."
@@ -351,7 +354,7 @@ export function McpServersPage() {
             </FormField>
 
             {editingServer?.hasAuthHeader ? (
-              <label className="flex items-center gap-2 text-xs text-slate-600">
+              <label className="flex items-center gap-2 text-xs text-ink-soft">
                 <input
                   type="checkbox"
                   checked={clearAuthHeader}
@@ -360,47 +363,47 @@ export function McpServersPage() {
                     setClearAuthHeader(event.target.checked)
                     if (event.target.checked) setAuthHeader('')
                   }}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className={checkboxClass}
                 />
                 Remove the saved authorization header
               </label>
             ) : null}
 
             <div className="grid gap-3 pt-1 sm:grid-cols-2">
-              <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+              <label className="flex items-start gap-3 rounded-lg border border-hairline bg-stone/60 p-3 text-xs">
                 <input
                   type="checkbox"
                   checked={isActive}
                   disabled={saving}
                   onChange={(event) => setIsActive(event.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className={checkboxClass}
                 />
                 <span>
-                  <span className="block font-medium text-slate-900">Active</span>
-                  <span className="mt-0.5 block text-slate-500">
+                  <span className="block font-medium text-ink">Active</span>
+                  <span className="mt-0.5 block leading-relaxed text-ink-soft">
                     Allow the company assistant to discover and invoke tools from this server.
                   </span>
                 </span>
               </label>
 
-              <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+              <label className="flex items-start gap-3 rounded-lg border border-hairline bg-stone/60 p-3 text-xs">
                 <input
                   type="checkbox"
                   checked={allowInPublicWidget}
                   disabled={saving}
                   onChange={(event) => setAllowInPublicWidget(event.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className={checkboxClass}
                 />
                 <span>
-                  <span className="block font-medium text-slate-900">Allow in public widget</span>
-                  <span className="mt-0.5 block text-slate-500">
+                  <span className="block font-medium text-ink">Allow in public widget</span>
+                  <span className="mt-0.5 block leading-relaxed text-ink-soft">
                     Enable anonymous website visitors to invoke these tools (leave off for internal tools).
                   </span>
                 </span>
               </label>
             </div>
 
-            <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-hairline pt-4">
               <Button variant="secondary" onClick={closeForm} disabled={saving}>
                 Cancel
               </Button>
@@ -428,7 +431,7 @@ export function McpServersPage() {
           <InlineLoader label="Loading MCP servers…" />
         ) : servers.length === 0 ? (
           <EmptyState
-            icon={<Plug className="h-6 w-6" aria-hidden="true" />}
+            icon={<Plug className="h-5 w-5" aria-hidden="true" />}
             title="No MCP servers connected"
             description="Add an MCP server to give your company agent live external tools alongside your uploaded documents."
             action={
@@ -442,18 +445,18 @@ export function McpServersPage() {
             }
           />
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-hairline">
             {servers.map((server) => {
               const isTesting = testingId === server.id
               const isToggling = togglingId === server.id
               const testResult = testResults[server.id]
 
               return (
-                <div key={server.id} className="space-y-3 px-5 py-4">
+                <div key={server.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-slate-900">{server.name}</span>
+                        <span className="text-sm font-semibold text-ink">{server.name}</span>
                         <Badge tone={server.isActive ? 'success' : 'neutral'}>
                           {server.isActive ? 'Active' : 'Inactive'}
                         </Badge>
@@ -471,14 +474,11 @@ export function McpServersPage() {
                         ) : null}
                       </div>
 
-                      <p
-                        className="truncate font-mono text-xs text-slate-500"
-                        title={server.serverUrl}
-                      >
+                      <p className="truncate font-mono text-xs text-ink-soft" title={server.serverUrl}>
                         {server.serverUrl}
                       </p>
 
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] tabular-nums text-ink-faint">
                         Updated {formatDateTime(server.updatedAt)}
                       </p>
                     </div>
@@ -526,7 +526,7 @@ export function McpServersPage() {
                         size="sm"
                         disabled={isToggling || isTesting}
                         onClick={() => setPendingDelete(server)}
-                        className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                        className="text-crimson hover:bg-crimson-tint hover:text-crimson"
                         aria-label={`Delete ${server.name}`}
                         icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
                       >
@@ -537,16 +537,16 @@ export function McpServersPage() {
 
                   {testResult ? (
                     <div
-                      className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+                      className={`rounded-lg border px-3.5 py-2.5 text-xs ${
                         testResult.reachable
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                          : 'border-rose-200 bg-rose-50 text-rose-800'
+                          ? 'border-sage/25 bg-sage-tint text-sage'
+                          : 'border-crimson/20 bg-crimson-tint text-crimson'
                       }`}
                     >
                       {testResult.reachable ? (
                         <div className="space-y-2">
                           <div className="flex items-center gap-1.5 font-medium">
-                            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span>
                               Connected · {testResult.toolCount}{' '}
                               {testResult.toolCount === 1 ? 'tool' : 'tools'} discovered
@@ -557,7 +557,7 @@ export function McpServersPage() {
                               {testResult.discoveredTools.map((tool) => (
                                 <span
                                   key={tool}
-                                  className="rounded-md border border-emerald-200 bg-white px-2 py-0.5 font-mono text-[11px] text-emerald-800"
+                                  className="rounded-md border border-sage/25 bg-paper px-2 py-0.5 font-mono text-[11px] text-sage"
                                 >
                                   {tool}
                                 </span>
@@ -567,7 +567,7 @@ export function McpServersPage() {
                         </div>
                       ) : (
                         <div className="flex items-start gap-1.5">
-                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                           <span>{testResult.error || 'Could not connect to MCP server.'}</span>
                         </div>
                       )}
@@ -580,10 +580,10 @@ export function McpServersPage() {
         )}
       </SectionCard>
 
-      <div className="flex items-start gap-2 text-xs leading-relaxed text-slate-400">
+      <div className="flex items-start gap-2 text-xs leading-relaxed text-ink-faint">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <p>
-          MCP tools are prefixed with <code className="font-mono text-slate-500">mcp_</code> when
+          MCP tools are prefixed with <code className="font-mono text-ink-soft">mcp_</code> when
           exposed to the agent. Only enable &ldquo;Allow in public widget&rdquo; for tools that are
           safe for unauthenticated visitors.
         </p>

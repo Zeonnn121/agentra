@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Database, ShieldCheck, Sparkles } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { ApiError, describeApiError } from '../lib/api'
 import { homePathFor } from '../lib/navigation'
@@ -174,96 +174,101 @@ export function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-screen bg-slate-100 lg:grid-cols-[1.05fr_1fr]">
-      <aside className="relative hidden overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-10 lg:flex lg:flex-col lg:justify-between">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-indigo-500/20 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-violet-500/10 blur-3xl"
-        />
-
-        <div className="relative flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-900/40">
-            <Sparkles className="h-5 w-5" aria-hidden="true" />
+    <div className="grid min-h-screen bg-paper lg:grid-cols-[1.4fr_1fr]">
+      <aside className="relative hidden flex-col justify-between border-r border-paper/10 bg-ink p-10 text-paper lg:flex xl:p-14">
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="flex h-9 w-9 items-center justify-center rounded-md bg-accent font-display text-lg font-semibold leading-none text-paper"
+          >
+            A
           </span>
           <div>
-            <p className="text-base font-semibold tracking-tight text-white">Agentra</p>
-            <p className="text-[11px] uppercase tracking-[0.16em] text-slate-400">
+            <p className="font-display text-xl font-semibold leading-tight tracking-[-0.02em]">
+              Agentra
+            </p>
+            <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-paper/50">
               Agent-as-a-Service
             </p>
           </div>
         </div>
 
-        <div className="relative max-w-md">
-          <h1 className="text-3xl font-semibold leading-tight tracking-tight text-white">
-            Enterprise answers, grounded in your own documents.
+        <div className="reveal max-w-xl py-12">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">
+            Private company intelligence
+          </p>
+          <h1 className="mt-4 font-display text-4xl font-medium leading-[1.08] tracking-[-0.025em] text-paper xl:text-[3.4rem]">
+            Answers you can check, drawn from your own documents.
           </h1>
-          <p className="mt-4 text-sm leading-relaxed text-slate-400">
-            Agentra turns your company knowledge base into a private AI agent with citations on
-            every answer — isolated per tenant, powered by your own Gemini key.
+          <p className="mt-5 max-w-lg text-sm leading-relaxed text-paper/65">
+            Agentra turns your company knowledge base into a private AI agent. Every reply cites
+            its sources, stays isolated to your workspace, and runs on your own Gemini key.
           </p>
 
-          <ul className="mt-8 space-y-4">
-            <li className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-indigo-300 ring-1 ring-white/10">
-                <Database className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div>
-                <p className="text-sm font-medium text-white">Tenant-isolated retrieval</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-400">
-                  Every reply is retrieved from your company's indexed chunks only.
-                </p>
-              </div>
-            </li>
-            <li className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-indigo-300 ring-1 ring-white/10">
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div>
-                <p className="text-sm font-medium text-white">Bring your own Gemini key</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-400">
-                  Keys are encrypted at rest and never returned by the API.
-                </p>
-              </div>
-            </li>
-          </ul>
+          <dl className="mt-10 grid gap-0 border-t border-paper/15 sm:grid-cols-2">
+            <div className="border-b border-paper/10 py-5 pr-6 sm:border-b-0 sm:border-r sm:border-paper/10">
+              <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-accent">
+                01 / Retrieval
+              </dt>
+              <dd className="mt-2 text-sm font-medium text-paper">Tenant-isolated search</dd>
+              <dd className="mt-1 text-xs leading-relaxed text-paper/55">
+                Replies come only from your company's indexed document chunks.
+              </dd>
+            </div>
+            <div className="py-5 sm:pl-6">
+              <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-accent">
+                02 / Credentials
+              </dt>
+              <dd className="mt-2 text-sm font-medium text-paper">Bring your own Gemini key</dd>
+              <dd className="mt-1 text-xs leading-relaxed text-paper/55">
+                Keys are encrypted at rest and never returned by the API.
+              </dd>
+            </div>
+          </dl>
         </div>
 
-        <p className="relative text-xs text-slate-500">
+        <p className="text-xs text-paper/40">
           Agentra · Multi-tenant RAG platform for internal teams
         </p>
       </aside>
 
-      <main className="flex items-center justify-center px-4 py-10 sm:px-8">
-        <div className="w-full max-w-md">
+      <main className="flex items-center justify-center bg-stone/60 px-4 py-10 sm:px-8">
+        <div className="reveal reveal-1 w-full max-w-md">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md">
-              <Sparkles className="h-5 w-5" aria-hidden="true" />
+            <span
+              aria-hidden="true"
+              className="flex h-9 w-9 items-center justify-center rounded-md bg-ink font-display text-lg font-semibold leading-none text-paper"
+            >
+              A
             </span>
             <div>
-              <p className="text-base font-semibold tracking-tight text-slate-900">Agentra</p>
-              <p className="text-xs text-slate-500">AI Agent Platform</p>
+              <p className="font-display text-lg font-semibold tracking-[-0.02em] text-ink">
+                Agentra
+              </p>
+              <p className="text-xs text-ink-soft">AI Agent Platform</p>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-            <h2 className="text-xl font-semibold tracking-tight text-slate-900">Welcome back</h2>
-            <p className="mt-1 text-sm text-slate-500">
+          <div className="rounded-xl border border-hairline bg-paper p-6 sm:p-8">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
+              Sign in
+            </p>
+            <h2 className="mt-2 font-display text-3xl font-semibold leading-tight tracking-[-0.025em] text-ink">
+              Welcome back
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-ink-soft">
               Sign in to your company workspace or the platform console.
             </p>
 
-            <div className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+            <div className="mt-6 grid grid-cols-2 gap-1 rounded-lg border border-hairline bg-paper p-1">
               <button
                 type="button"
                 onClick={() => switchMode('tenant')}
                 aria-pressed={mode === 'tenant'}
-                className={`rounded-lg px-3 py-2 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
+                className={`rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   mode === 'tenant'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
+                    ? 'bg-ink text-paper'
+                    : 'text-ink-soft hover:bg-stone hover:text-ink'
                 }`}
               >
                 Company login
@@ -272,10 +277,10 @@ export function LoginPage() {
                 type="button"
                 onClick={() => switchMode('super')}
                 aria-pressed={mode === 'super'}
-                className={`rounded-lg px-3 py-2 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
+                className={`rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   mode === 'super'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
+                    ? 'bg-ink text-paper'
+                    : 'text-ink-soft hover:bg-stone hover:text-ink'
                 }`}
               >
                 Super admin
@@ -345,7 +350,7 @@ export function LoginPage() {
                     />
                   </FormField>
 
-                  <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-500">
+                  <p className="rounded-lg border border-hairline bg-stone px-3.5 py-2.5 text-xs leading-relaxed text-ink-soft">
                     Platform access is limited to the configured super administrator account.
                   </p>
                 </>
@@ -364,22 +369,22 @@ export function LoginPage() {
             {mode === 'tenant' && GOOGLE_CLIENT_ID ? (
               <div className="mt-5">
                 <div className="relative flex items-center py-2">
-                  <div className="flex-grow border-t border-slate-200" />
-                  <span className="mx-3 shrink text-xs font-medium uppercase tracking-wider text-slate-400">
+                  <div className="flex-grow border-t border-hairline" />
+                  <span className="mx-3 shrink text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
                     or
                   </span>
-                  <div className="flex-grow border-t border-slate-200" />
+                  <div className="flex-grow border-t border-hairline" />
                 </div>
                 <div ref={googleButtonRef} className="mt-3 flex justify-center" />
               </div>
             ) : null}
 
             {mode === 'tenant' ? (
-              <p className="mt-6 text-center text-sm text-slate-500">
+              <p className="mt-6 text-center text-sm text-ink-soft">
                 Need a workspace?{' '}
                 <Link
                   to="/register-company"
-                  className="font-medium text-indigo-600 transition hover:text-indigo-500"
+                  className="font-medium text-accent underline-offset-4 transition-colors duration-150 hover:text-accent-hover hover:underline"
                 >
                   Register your company
                 </Link>
@@ -387,7 +392,7 @@ export function LoginPage() {
             ) : null}
           </div>
 
-          <p className="mt-6 text-center text-xs text-slate-400">
+          <p className="mt-6 text-center text-xs text-ink-faint">
             Accounts are provisioned by your company administrator.
           </p>
         </div>

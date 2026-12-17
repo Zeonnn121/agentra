@@ -6,14 +6,14 @@ import type { SourceCitation } from '../types'
 function Details({ source }: { source: SourceCitation }) {
   return (
     <>
-      <span className="text-slate-300" aria-hidden="true">
-        ·
+      <span className="text-hairline" aria-hidden="true">
+        /
       </span>
-      <span className="whitespace-nowrap">Page {source.pageNumber}</span>
-      <span className="text-slate-300" aria-hidden="true">
-        ·
+      <span className="whitespace-nowrap tabular-nums">Page {source.pageNumber}</span>
+      <span className="text-hairline" aria-hidden="true">
+        /
       </span>
-      <span className="whitespace-nowrap font-medium text-indigo-600">
+      <span className="whitespace-nowrap font-medium tabular-nums text-accent">
         {formatSimilarity(source.similarityScore)} match
       </span>
     </>
@@ -24,10 +24,10 @@ function SourceChip({ source }: { source: SourceCitation }) {
   return (
     <span
       title={`${source.fileName} · Page ${source.pageNumber} · ${formatSimilarity(source.similarityScore)} match`}
-      className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-600"
+      className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-hairline bg-paper px-2.5 py-1 text-xs text-ink-soft"
     >
-      <FileText className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-      <span className="max-w-[16rem] truncate font-medium text-slate-700">{source.fileName}</span>
+      <FileText className="h-3.5 w-3.5 shrink-0 text-ink-faint" aria-hidden="true" />
+      <span className="max-w-[16rem] truncate font-medium text-ink">{source.fileName}</span>
       <Details source={source} />
     </span>
   )
@@ -46,12 +46,14 @@ export function SourceCitations({ sources }: { sources: SourceCitation[] }) {
 
   return (
     <div
-      className="mt-3"
+      className="mt-4"
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       onBlur={handleBlur}
     >
-      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Sources</p>
+      <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
+        Sources
+      </p>
 
       <button
         type="button"
@@ -59,13 +61,13 @@ export function SourceCitations({ sources }: { sources: SourceCitation[] }) {
         aria-label={open ? 'Hide source details' : 'Show source details'}
         onFocus={() => setOpen(true)}
         onClick={() => setOpen((current) => !current)}
-        className="inline-flex max-w-full items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-left text-xs text-slate-600 transition-colors duration-200 hover:border-indigo-200 hover:bg-indigo-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40"
+        className="inline-flex max-w-full items-center rounded-md border border-hairline bg-stone px-2.5 py-1 text-left text-xs text-ink-soft transition-colors duration-150 hover:border-accent/40 hover:bg-accent-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
-        <FileText className="mr-1.5 h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-        <span className="max-w-[16rem] truncate font-medium text-slate-700">{head.fileName}</span>
+        <FileText className="mr-1.5 h-3.5 w-3.5 shrink-0 text-ink-faint" aria-hidden="true" />
+        <span className="max-w-[16rem] truncate font-medium text-ink">{head.fileName}</span>
 
         <span
-          className={`grid transition-[grid-template-columns,opacity] duration-300 ease-in-out motion-reduce:transition-none ${
+          className={`grid transition-[grid-template-columns,opacity] duration-150 ease-out motion-reduce:transition-none ${
             open ? 'grid-cols-[1fr] opacity-100' : 'grid-cols-[0fr] opacity-0'
           }`}
           aria-hidden={!open}
@@ -77,8 +79,10 @@ export function SourceCitations({ sources }: { sources: SourceCitation[] }) {
 
         {rest.length > 0 ? (
           <span
-            className={`ml-1.5 rounded-full px-1.5 py-px text-[11px] font-semibold transition-colors duration-200 ${
-              open ? 'bg-indigo-100 text-indigo-700' : 'bg-indigo-50 text-indigo-600'
+            className={`ml-1.5 rounded border px-1.5 py-px text-[11px] font-semibold tabular-nums transition-colors duration-150 ${
+              open
+                ? 'border-accent/25 bg-accent-tint text-accent'
+                : 'border-hairline bg-paper text-ink-soft'
             }`}
           >
             +{rest.length}
@@ -86,7 +90,7 @@ export function SourceCitations({ sources }: { sources: SourceCitation[] }) {
         ) : null}
 
         <ChevronDown
-          className={`ml-1 h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-300 motion-reduce:transition-none ${
+          className={`ml-1 h-3.5 w-3.5 shrink-0 text-ink-faint transition-transform duration-150 motion-reduce:transition-none ${
             open ? 'rotate-180' : ''
           }`}
           aria-hidden="true"
@@ -95,7 +99,7 @@ export function SourceCitations({ sources }: { sources: SourceCitation[] }) {
 
       {rest.length > 0 ? (
         <div
-          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out motion-reduce:transition-none ${
+          className={`grid transition-[grid-template-rows,opacity] duration-150 ease-out motion-reduce:transition-none ${
             open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
           }`}
           aria-hidden={!open}

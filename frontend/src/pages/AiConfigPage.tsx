@@ -103,7 +103,7 @@ export function AiConfigPage() {
   const configured = config?.apiKeyConfigured === true
 
   return (
-    <div className="space-y-6">
+    <div className="reveal space-y-6">
       <PageHeader
         title="AI configuration (BYOK)"
         description="Agentra uses your company's own Gemini API key for embeddings and grounded generation."
@@ -116,32 +116,37 @@ export function AiConfigPage() {
 
       {loadError ? <ErrorNotice message={loadError} onRetry={() => void loadConfig()} /> : null}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.25fr]">
+      <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
         <div className="space-y-6">
           <SectionCard title="Current configuration">
-            <dl className="space-y-4 text-sm">
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-slate-500">Provider</dt>
-                <dd className="font-medium text-slate-900">{config?.provider ?? 'GEMINI'}</dd>
+            <dl className="divide-y divide-hairline text-sm">
+              <div className="flex items-center justify-between gap-3 pb-3">
+                <dt className="text-ink-soft">Provider</dt>
+                <dd className="font-mono text-xs font-medium text-ink">
+                  {config?.provider ?? 'GEMINI'}
+                </dd>
               </div>
 
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-slate-500">Model</dt>
-                <dd className="max-w-[13rem] truncate font-mono text-xs text-slate-700" title={config?.modelName}>
+              <div className="flex items-center justify-between gap-3 py-3">
+                <dt className="text-ink-soft">Model</dt>
+                <dd
+                  className="max-w-[13rem] truncate font-mono text-xs text-ink"
+                  title={config?.modelName}
+                >
                   {config?.modelName ?? DEFAULT_MODEL}
                 </dd>
               </div>
 
-              <div className="flex items-start justify-between gap-3">
-                <dt className="text-slate-500">API key</dt>
+              <div className="flex items-start justify-between gap-3 py-3">
+                <dt className="text-ink-soft">API key</dt>
                 <dd>
                   {configured ? (
-                    <span className="inline-flex items-center gap-1.5 text-emerald-700">
+                    <span className="inline-flex items-center gap-1.5 text-sage">
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                       <span className="text-xs font-medium">Configured</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 text-amber-700">
+                    <span className="inline-flex items-center gap-1.5 text-ochre">
                       <KeyRound className="h-4 w-4" aria-hidden="true" />
                       <span className="text-xs font-medium">Not configured</span>
                     </span>
@@ -149,14 +154,16 @@ export function AiConfigPage() {
                 </dd>
               </div>
 
-              <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
-                <dt className="text-slate-500">Last updated</dt>
-                <dd className="text-right text-xs text-slate-600">{formatDateTime(config?.updatedAt)}</dd>
+              <div className="flex items-center justify-between gap-3 pt-3">
+                <dt className="text-ink-soft">Last updated</dt>
+                <dd className="text-right text-xs tabular-nums text-ink">
+                  {formatDateTime(config?.updatedAt)}
+                </dd>
               </div>
             </dl>
 
-            <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-slate-50 px-3.5 py-3 text-xs leading-relaxed text-slate-600">
-              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+            <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-hairline bg-stone px-3.5 py-3 text-xs leading-relaxed text-ink-soft">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
               <p>
                 The API never returns the stored key or any part of it, so no masked preview is
                 shown. A configured key means encrypted credentials are on file for this workspace.
@@ -164,8 +171,8 @@ export function AiConfigPage() {
             </div>
           </SectionCard>
 
-          <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-500 shadow-sm">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          <div className="flex items-start gap-2.5 rounded-xl border border-hairline bg-stone/60 px-4 py-3 text-xs leading-relaxed text-ink-soft">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
             <p>
               Saving a new key replaces the existing one. Changing the model affects new chat
               messages and future document ingestion.
@@ -192,7 +199,7 @@ export function AiConfigPage() {
                 type="password"
                 autoComplete="off"
                 spellCheck={false}
-                className={inputClass}
+                className={`${inputClass} font-mono text-[13px]`}
                 placeholder={configured ? 'Enter a new key to rotate' : 'AIzaSy…'}
                 value={apiKey}
                 onChange={(event) => setApiKey(event.target.value)}
@@ -228,7 +235,7 @@ export function AiConfigPage() {
               {configured ? 'Rotate key and save' : 'Save and encrypt key'}
             </Button>
 
-            <p className="text-center text-xs leading-relaxed text-slate-400">
+            <p className="text-center text-xs leading-relaxed text-ink-faint">
               Both embeddings and chat generation use this key. Without it, chat returns a
               configuration error.
             </p>

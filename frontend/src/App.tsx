@@ -1,5 +1,4 @@
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
-import { Sparkles } from 'lucide-react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
 import { AppShell } from './components/AppShell'
@@ -26,20 +25,25 @@ function HomeRedirect() {
 
 function NotFoundPage() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-5 bg-slate-100 px-4 text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg">
-        <Sparkles className="h-6 w-6" aria-hidden="true" />
+    <div className="flex min-h-screen flex-col items-center justify-center gap-5 bg-paper px-4 text-center">
+      <span
+        aria-hidden="true"
+        className="flex h-11 w-11 items-center justify-center rounded-lg bg-ink font-display text-xl font-semibold text-paper"
+      >
+        A
       </span>
       <div>
-        <p className="text-sm font-semibold uppercase tracking-wide text-slate-400">404</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Page not found</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="font-mono text-xs font-medium uppercase tracking-[0.2em] text-accent">404</p>
+        <h1 className="mt-2 font-display text-3xl font-semibold tracking-[-0.025em] text-ink">
+          Page not found
+        </h1>
+        <p className="mt-2 max-w-md text-sm leading-relaxed text-ink-soft">
           The page you are looking for does not exist or you no longer have access to it.
         </p>
       </div>
       <Link
         to="/"
-        className="inline-flex h-10 items-center rounded-xl bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-500"
+        className="inline-flex h-10 items-center rounded-lg bg-ink px-4 text-sm font-medium text-paper transition-colors duration-150 hover:bg-[#2e2b27] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
       >
         Back to workspace
       </Link>

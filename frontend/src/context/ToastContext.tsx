@@ -31,9 +31,9 @@ const TOAST_DURATION_MS = 5000
 const MAX_TOASTS = 4
 
 const styles: Record<ToastVariant, { container: string; icon: string }> = {
-  success: { container: 'border-emerald-200 bg-white', icon: 'text-emerald-600' },
-  error: { container: 'border-rose-200 bg-white', icon: 'text-rose-600' },
-  info: { container: 'border-slate-200 bg-white', icon: 'text-indigo-600' },
+  success: { container: 'border-sage/25 bg-paper', icon: 'text-sage' },
+  error: { container: 'border-crimson/25 bg-paper', icon: 'text-crimson' },
+  info: { container: 'border-hairline bg-paper', icon: 'text-accent' },
 }
 
 function ToastIcon({ variant }: { variant: ToastVariant }) {
@@ -102,20 +102,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`toast-enter pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border px-4 py-3 shadow-lg shadow-slate-900/5 ${styles[toast.variant].container}`}
+            className={`toast-enter pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border px-4 py-3 ${styles[toast.variant].container}`}
             role={toast.variant === 'error' ? 'alert' : 'status'}
           >
             <ToastIcon variant={toast.variant} />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-slate-900">{toast.title}</p>
+              <p className="text-sm font-semibold text-ink">{toast.title}</p>
               {toast.description ? (
-                <p className="mt-0.5 text-sm leading-relaxed text-slate-600">{toast.description}</p>
+                <p className="mt-0.5 text-sm leading-relaxed text-ink-soft">{toast.description}</p>
               ) : null}
             </div>
             <button
               type="button"
               onClick={() => dismiss(toast.id)}
-              className="-mr-1 -mt-1 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40"
+              className="-mr-1 -mt-1 rounded-md p-1 text-ink-faint transition-colors duration-150 hover:bg-stone hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               aria-label="Dismiss notification"
             >
               <X className="h-4 w-4" aria-hidden="true" />
