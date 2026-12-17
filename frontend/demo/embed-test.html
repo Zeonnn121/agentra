@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1-Line Embed Test — Shadow DOM Isolation</title>
+  <style>
+    /* Deliberately aggressive host styles to prove Shadow DOM isolation */
+    * {
+      font-family: "Comic Sans MS", "Brush Script MT", cursive !important;
+      letter-spacing: 0.08em;
+    }
+    body {
+      margin: 0;
+      padding: 40px 24px;
+      background: #fef9c3;
+      color: #7c2d12;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 4px dashed #ea580c;
+      border-radius: 0;
+      padding: 32px;
+    }
+    button {
+      background: #dc2626 !important;
+      color: #fef08a !important;
+      border: 3px solid #000000 !important;
+      border-radius: 0 !important;
+      padding: 18px 28px !important;
+      font-size: 18px !important;
+      cursor: pointer;
+    }
+    input {
+      background: #fde047 !important;
+      border: 3px solid #16a34a !important;
+      padding: 14px !important;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Third-Party Host Website</h1>
+    <p>
+      This page has aggressive global CSS overrides on <code>*</code>, <code>button</code>, and
+      <code>input</code>. The Agentra widget below is mounted inside an open Shadow DOM using only a
+      single <code>&lt;script&gt;</code> tag, so none of these host styles leak into the widget.
+    </p>
+    <p>
+      Replace <code>REPLACE_WITH_EMBED_KEY</code> in the script tag below with your agent's
+      <code>embedKey</code> from Agent Settings.
+    </p>
+    <p>
+      <input type="text" placeholder="Host page input (styled yellow)" />
+      <button type="button" onclick="alert('Host button clicked')">Host Button</button>
+    </p>
+  </main>
+
+  <script src="http://localhost:8080/widget.js" data-embed-key="ag_pub_7a4cc75a6814b74310bec972c04cfd6c94e3c67e830a9404"></script>
+</body>
+</html>

@@ -101,6 +101,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/companies").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/oauth/google").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/super-admin/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/widget.js").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/widget/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/companies").hasRole("SUPER_ADMIN")

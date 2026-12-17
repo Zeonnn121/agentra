@@ -1,0 +1,700 @@
+(function () {
+  "use strict";
+
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  if (document.getElementById("agentra-widget-host")) return;
+
+  var scriptEl =
+    document.currentScript ||
+    document.querySelector('script[data-embed-key][src*="widget.js"]') ||
+    document.querySelector("script[data-embed-key]");
+
+  if (!scriptEl) {
+    console.warn("[Agentra] Could not locate widget <script> element.");
+    return;
+  }
+
+  var embedKey = (scriptEl.getAttribute("data-embed-key") || "").trim();
+  if (!embedKey) {
+    console.warn("[Agentra] Missing required data-embed-key attribute on widget <script>.");
+    return;
+  }
+
+  var apiBaseAttr = (scriptEl.getAttribute("data-api-base") || "").trim();
+  var apiBase = apiBaseAttr
+    ? apiBaseAttr.replace(/\/+$/, "")
+    : (function () {
+        try {
+          return new URL(scriptEl.src, window.location.href).origin;
+        } catch (_) {
+          return window.location.origin;
+        }
+      })();
+
+  var positionAttr = (scriptEl.getAttribute("data-position") || "bottom-right").trim().toLowerCase();
+  var position = positionAttr === "bottom-left" ? "bottom-left" : "bottom-right";
+
+  var accentAttr = (scriptEl.getAttribute("data-accent") || "#2563eb").trim();
+  var accent = /^#[0-9a-fA-F]{3,8}$/.test(accentAttr) ? accentAttr : "#2563eb";
+
+  var STORAGE_KEY = "agentra_widget_auth_" + embedKey;
+
+  function loadStoredAuth() {
+    try {
+      var raw = window.sessionStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.token === "string" && parsed.token) {
+        return {
+          token: parsed.token,
+          email: parsed.email || "",
+          name: parsed.name || parsed.email || "User",
+          role: parsed.role || "EMPLOYEE"
+        };
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function saveStoredAuth(auth) {
+    try {
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(auth));
+    } catch (_) {}
+  }
+
+  function clearStoredAuth() {
+    try {
+      window.sessionStorage.removeItem(STORAGE_KEY);
+    } catch (_) {}
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function formatReplyHtml(text) {
+    var safe = escapeHtml(text || "");
+    safe = safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    return safe.replace(/\r?\n/g, "<br>");
+  }
+
+  function onBodyReady(fn) {
+    if (document.body) {
+      fn();
+    } else {
+      document.addEventListener("DOMContentLoaded", fn, { once: true });
+    }
+  }
+
+  function fetchConfig() {
+    return fetch(apiBase + "/api/widget/" + encodeURIComponent(embedKey) + "/config", {
+      method: "GET",
+      headers: { Accept: "application/json" }
+    })
+      .then(function (res) {
+        return res
+          .json()
+          .catch(function () {
+            return {};
+          })
+          .then(function (data) {
+            if (!res.ok) {
+              throw new Error(data.message || "HTTP " + res.status);
+            }
+            return data;
+          });
+      });
+  }
+
+  function buildStyles(pos, accentColor) {
+    var sideRule = pos === "bottom-left" ? "left: 20px; right: auto;" : "right: 20px; left: auto;";
+    return (
+      ":host {" +
+      "  all: initial;" +
+      "  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;" +
+      "  color: #0f172a;" +
+      "  --ag-accent: " + accentColor + ";" +
+      "  --ag-dark: #0f172a;" +
+      "  --ag-border: #e2e8f0;" +
+      "  --ag-bg: #ffffff;" +
+      "  --ag-muted: #64748b;" +
+      "}" +
+      "*, *::before, *::after { box-sizing: border-box; }" +
+      ".ag-launcher {" +
+      "  position: fixed; bottom: 20px; " + sideRule +
+      "  z-index: 2147483000;" +
+      "  display: inline-flex; align-items: center; gap: 8px;" +
+      "  background: var(--ag-accent); color: #ffffff;" +
+      "  border: none; border-radius: 9999px;" +
+      "  padding: 12px 18px; font-family: inherit; font-size: 14px; font-weight: 600;" +
+      "  line-height: 1.2; cursor: pointer;" +
+      "  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.22);" +
+      "  transition: transform 0.15s ease, filter 0.15s ease;" +
+      "}" +
+      ".ag-launcher:hover { transform: translateY(-2px); filter: brightness(0.95); }" +
+      ".ag-launcher:focus-visible { outline: 2px solid var(--ag-accent); outline-offset: 2px; }" +
+      ".ag-drawer {" +
+      "  position: fixed; bottom: 78px; " + sideRule +
+      "  z-index: 2147483000;" +
+      "  width: 380px; max-width: calc(100vw - 24px);" +
+      "  height: 560px; max-height: calc(100vh - 100px);" +
+      "  background: var(--ag-bg); border: 1px solid var(--ag-border); border-radius: 16px;" +
+      "  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);" +
+      "  display: none; flex-direction: column; overflow: hidden;" +
+      "  font-family: inherit; font-size: 14px; color: #0f172a;" +
+      "}" +
+      ".ag-drawer.open { display: flex; }" +
+      ".ag-header {" +
+      "  background: var(--ag-dark); color: #ffffff; padding: 13px 16px;" +
+      "  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;" +
+      "}" +
+      ".ag-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; min-width: 0; }" +
+      ".ag-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }" +
+      ".ag-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; flex-shrink: 0; }" +
+      ".ag-close {" +
+      "  background: transparent; border: none; color: #cbd5e1; font-size: 20px; line-height: 1;" +
+      "  cursor: pointer; padding: 2px 6px; border-radius: 6px;" +
+      "}" +
+      ".ag-close:hover { color: #ffffff; background: rgba(255,255,255,0.1); }" +
+      ".ag-auth-bar {" +
+      "  display: none; align-items: center; justify-content: space-between; gap: 8px;" +
+      "  padding: 8px 14px; background: #f8fafc; border-bottom: 1px solid var(--ag-border);" +
+      "  font-size: 12px; color: #334155; flex-shrink: 0;" +
+      "}" +
+      ".ag-auth-bar.visible { display: flex; }" +
+      ".ag-auth-info { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }" +
+      ".ag-role-badge {" +
+      "  font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;" +
+      "  padding: 2px 7px; border-radius: 999px; background: #e2e8f0; color: #334155; flex-shrink: 0;" +
+      "}" +
+      ".ag-role-badge.signed-in { background: #dbeafe; color: #1d4ed8; }" +
+      ".ag-auth-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }" +
+      ".ag-auth-btn {" +
+      "  background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a; border-radius: 6px;" +
+      "  padding: 4px 10px; font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; flex-shrink: 0;" +
+      "}" +
+      ".ag-auth-btn:hover { background: #f1f5f9; border-color: #94a3b8; }" +
+      ".ag-login-panel {" +
+      "  display: none; flex-direction: column; gap: 10px;" +
+      "  padding: 14px; background: #ffffff; border-bottom: 1px solid var(--ag-border); flex-shrink: 0;" +
+      "}" +
+      ".ag-login-panel.open { display: flex; }" +
+      ".ag-login-panel.full { flex: 1; justify-content: center; border-bottom: none; padding: 24px; }" +
+      ".ag-login-heading { font-size: 15px; font-weight: 600; color: #0f172a; margin: 0; }" +
+      ".ag-login-sub { font-size: 12px; color: var(--ag-muted); margin: 0; line-height: 1.4; }" +
+      ".ag-login-form { display: flex; flex-direction: column; gap: 8px; }" +
+      ".ag-input {" +
+      "  width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px;" +
+      "  font-family: inherit; font-size: 13px; color: #0f172a; background: #ffffff; outline: none;" +
+      "}" +
+      ".ag-input:focus { border-color: var(--ag-accent); }" +
+      ".ag-login-actions { display: flex; gap: 8px; }" +
+      ".ag-btn-primary {" +
+      "  flex: 1; background: var(--ag-accent); color: #ffffff; border: none; border-radius: 8px;" +
+      "  padding: 9px 12px; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;" +
+      "}" +
+      ".ag-btn-primary:disabled { background: #94a3b8; cursor: not-allowed; }" +
+      ".ag-btn-secondary {" +
+      "  background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 8px;" +
+      "  padding: 9px 12px; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;" +
+      "}" +
+      ".ag-login-error {" +
+      "  display: none; font-size: 12px; color: #b91c1c; background: #fef2f2;" +
+      "  border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; line-height: 1.4;" +
+      "}" +
+      ".ag-login-error.show { display: block; }" +
+      ".ag-divider {" +
+      "  display: flex; align-items: center; gap: 8px; font-size: 11px; color: #94a3b8; text-transform: uppercase;" +
+      "}" +
+      ".ag-divider::before, .ag-divider::after { content: ''; flex: 1; height: 1px; background: #e2e8f0; }" +
+      ".ag-google-wrap { display: flex; justify-content: center; min-height: 40px; }" +
+      ".ag-messages {" +
+      "  flex: 1; padding: 14px; overflow-y: auto; background: #f8fafc;" +
+      "  display: flex; flex-direction: column; gap: 10px;" +
+      "}" +
+      ".ag-messages.hidden { display: none; }" +
+      ".ag-msg {" +
+      "  max-width: 88%; padding: 10px 13px; border-radius: 12px;" +
+      "  font-size: 13.5px; line-height: 1.5; word-wrap: break-word;" +
+      "}" +
+      ".ag-msg.user { align-self: flex-end; background: var(--ag-accent); color: #ffffff; border-bottom-right-radius: 4px; }" +
+      ".ag-msg.bot { align-self: flex-start; background: #ffffff; color: #0f172a; border: 1px solid var(--ag-border); border-bottom-left-radius: 4px; }" +
+      ".ag-msg.error { align-self: flex-start; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-bottom-left-radius: 4px; }" +
+      ".ag-typing { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; }" +
+      ".ag-typing span {" +
+      "  width: 6px; height: 6px; border-radius: 50%; background: #94a3b8;" +
+      "  animation: ag-bounce 1.2s infinite ease-in-out;" +
+      "}" +
+      ".ag-typing span:nth-child(2) { animation-delay: 0.15s; }" +
+      ".ag-typing span:nth-child(3) { animation-delay: 0.3s; }" +
+      "@keyframes ag-bounce { 0%, 80%, 100% { transform: scale(0.7); opacity: 0.5; } 40% { transform: scale(1); opacity: 1; } }" +
+      ".ag-sources {" +
+      "  display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; padding-top: 7px; border-top: 1px solid #f1f5f9;" +
+      "}" +
+      ".ag-source-pill {" +
+      "  font-size: 11px; background: #f1f5f9; color: #334155;" +
+      "  padding: 2px 8px; border-radius: 999px; border: 1px solid #e2e8f0;" +
+      "}" +
+      ".ag-composer {" +
+      "  display: flex; gap: 8px; padding: 11px 12px; background: #ffffff;" +
+      "  border-top: 1px solid var(--ag-border); flex-shrink: 0;" +
+      "}" +
+      ".ag-composer.hidden { display: none; }" +
+      ".ag-composer input {" +
+      "  flex: 1; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px;" +
+      "  font-family: inherit; font-size: 13.5px; color: #0f172a; outline: none;" +
+      "}" +
+      ".ag-composer input:focus { border-color: var(--ag-accent); }" +
+      ".ag-composer button {" +
+      "  background: var(--ag-accent); color: #ffffff; border: none; border-radius: 8px;" +
+      "  padding: 0 15px; font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;" +
+      "}" +
+      ".ag-composer button:disabled { background: #94a3b8; cursor: not-allowed; }"
+    );
+  }
+
+  function mountWidget(config) {
+    if (document.getElementById("agentra-widget-host")) return;
+
+    var agentName = config.agentName || "AI Assistant";
+    var authMode = (config.authMode || "HYBRID").toUpperCase();
+    var googleClientId = config.googleClientId ? String(config.googleClientId).trim() : "";
+
+    var host = document.createElement("div");
+    host.id = "agentra-widget-host";
+    var shadow = host.attachShadow({ mode: "open" });
+
+    var styleEl = document.createElement("style");
+    styleEl.textContent = buildStyles(position, accent);
+    shadow.appendChild(styleEl);
+
+    var container = document.createElement("div");
+    container.innerHTML =
+      '<button type="button" class="ag-launcher" id="ag-launcher" aria-label="Open chat">' +
+      '  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>' +
+      "  </svg>" +
+      '  <span id="ag-launcher-label">Ask ' + escapeHtml(agentName) + "</span>" +
+      "</button>" +
+      '<div class="ag-drawer" id="ag-drawer" role="dialog" aria-label="' + escapeHtml(agentName) + '">' +
+      '  <div class="ag-header">' +
+      '    <div class="ag-title"><span class="ag-dot"></span><span class="ag-title-text">' + escapeHtml(agentName) + "</span></div>" +
+      '    <button type="button" class="ag-close" id="ag-close" aria-label="Close chat">&times;</button>' +
+      "  </div>" +
+      '  <div class="ag-auth-bar" id="ag-auth-bar">' +
+      '    <div class="ag-auth-info">' +
+      '      <span class="ag-role-badge" id="ag-role-badge">Visitor</span>' +
+      '      <span class="ag-auth-name" id="ag-auth-name">Anonymous</span>' +
+      "    </div>" +
+      '    <button type="button" class="ag-auth-btn" id="ag-auth-btn">Employee Sign In</button>' +
+      "  </div>" +
+      '  <div class="ag-login-panel" id="ag-login-panel">' +
+      '    <p class="ag-login-heading" id="ag-login-heading">Employee Sign In</p>' +
+      '    <p class="ag-login-sub" id="ag-login-sub">Sign in with your company account for role-based access.</p>' +
+      '    <div class="ag-login-error" id="ag-login-error"></div>' +
+      '    <form class="ag-login-form" id="ag-login-form">' +
+      '      <input class="ag-input" id="ag-login-email" type="email" placeholder="Work email" required autocomplete="email" />' +
+      '      <input class="ag-input" id="ag-login-password" type="password" placeholder="Password" required autocomplete="current-password" />' +
+      '      <div class="ag-login-actions">' +
+      '        <button type="submit" class="ag-btn-primary" id="ag-login-submit">Sign In</button>' +
+      '        <button type="button" class="ag-btn-secondary" id="ag-login-cancel">Cancel</button>' +
+      "      </div>" +
+      "    </form>" +
+      '    <div class="ag-divider" id="ag-google-divider" style="display:none;"><span>or</span></div>' +
+      '    <div class="ag-google-wrap" id="ag-google-wrap" style="display:none;"></div>' +
+      "  </div>" +
+      '  <div class="ag-messages" id="ag-messages"></div>' +
+      '  <form class="ag-composer" id="ag-composer">' +
+      '    <input type="text" id="ag-input" placeholder="Ask a question..." autocomplete="off" />' +
+      '    <button type="submit" id="ag-send">Send</button>' +
+      "  </form>" +
+      "</div>";
+
+    shadow.appendChild(container);
+    document.body.appendChild(host);
+
+    var launcher = shadow.getElementById("ag-launcher");
+    var drawer = shadow.getElementById("ag-drawer");
+    var closeBtn = shadow.getElementById("ag-close");
+    var authBar = shadow.getElementById("ag-auth-bar");
+    var roleBadge = shadow.getElementById("ag-role-badge");
+    var authNameEl = shadow.getElementById("ag-auth-name");
+    var authBtn = shadow.getElementById("ag-auth-btn");
+    var loginPanel = shadow.getElementById("ag-login-panel");
+    var loginHeading = shadow.getElementById("ag-login-heading");
+    var loginSub = shadow.getElementById("ag-login-sub");
+    var loginError = shadow.getElementById("ag-login-error");
+    var loginForm = shadow.getElementById("ag-login-form");
+    var loginEmail = shadow.getElementById("ag-login-email");
+    var loginPassword = shadow.getElementById("ag-login-password");
+    var loginSubmit = shadow.getElementById("ag-login-submit");
+    var loginCancel = shadow.getElementById("ag-login-cancel");
+    var googleDivider = shadow.getElementById("ag-google-divider");
+    var googleWrap = shadow.getElementById("ag-google-wrap");
+    var messagesEl = shadow.getElementById("ag-messages");
+    var composer = shadow.getElementById("ag-composer");
+    var chatInput = shadow.getElementById("ag-input");
+    var sendBtn = shadow.getElementById("ag-send");
+
+    var authState = authMode === "PUBLIC" ? null : loadStoredAuth();
+    var loginOpen = false;
+    var sending = false;
+    var googleRendered = false;
+
+    function showLoginError(msg) {
+      if (!msg) {
+        loginError.textContent = "";
+        loginError.classList.remove("show");
+        return;
+      }
+      loginError.textContent = msg;
+      loginError.classList.add("show");
+    }
+
+    function appendMessage(kind, text, sources) {
+      var div = document.createElement("div");
+      div.className = "ag-msg " + kind;
+      if (kind === "user") {
+        div.textContent = text;
+      } else {
+        var html = "<div>" + formatReplyHtml(text) + "</div>";
+        if (Array.isArray(sources) && sources.length > 0) {
+          html += '<div class="ag-sources">';
+          for (var i = 0; i < sources.length; i++) {
+            var s = sources[i];
+            var label = escapeHtml(s.fileName || "Document");
+            if (s.pageNumber != null) {
+              label += " &middot; p. " + escapeHtml(s.pageNumber);
+            }
+            html += '<span class="ag-source-pill">' + label + "</span>";
+          }
+          html += "</div>";
+        }
+        div.innerHTML = html;
+      }
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return div;
+    }
+
+    function appendTyping() {
+      var div = document.createElement("div");
+      div.className = "ag-msg bot";
+      div.innerHTML = '<div class="ag-typing" aria-label="Thinking"><span></span><span></span><span></span></div>';
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return div;
+    }
+
+    function resetMessages() {
+      messagesEl.innerHTML = "";
+      if (authState) {
+        appendMessage("bot", "Hi **" + authState.name + "**! Ask me anything from your accessible company documents.");
+      } else if (authMode === "PUBLIC" || authMode === "HYBRID") {
+        appendMessage("bot", "Hi! I'm **" + agentName + "**. Ask me anything!");
+      }
+    }
+
+    function ensureGoogleButton() {
+      if (!googleClientId || googleRendered) return;
+      googleDivider.style.display = "flex";
+      googleWrap.style.display = "flex";
+
+      function initGsi() {
+        if (googleRendered || !window.google || !window.google.accounts || !window.google.accounts.id) {
+          return;
+        }
+        googleRendered = true;
+        window.google.accounts.id.initialize({
+          client_id: googleClientId,
+          callback: handleGoogleCredential
+        });
+        window.google.accounts.id.renderButton(googleWrap, {
+          theme: "outline",
+          size: "large",
+          width: 300,
+          text: "signin_with"
+        });
+      }
+
+      if (window.google && window.google.accounts && window.google.accounts.id) {
+        initGsi();
+        return;
+      }
+
+      var existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+      if (existing) {
+        existing.addEventListener("load", initGsi);
+        return;
+      }
+
+      var gsi = document.createElement("script");
+      gsi.src = "https://accounts.google.com/gsi/client";
+      gsi.async = true;
+      gsi.defer = true;
+      gsi.addEventListener("load", initGsi);
+      document.head.appendChild(gsi);
+    }
+
+    function renderUI() {
+      if (authMode === "PUBLIC") {
+        authBar.classList.remove("visible");
+        loginPanel.classList.remove("open", "full");
+        messagesEl.classList.remove("hidden");
+        composer.classList.remove("hidden");
+        return;
+      }
+
+      authBar.classList.add("visible");
+
+      if (authState) {
+        roleBadge.textContent = authState.role;
+        roleBadge.classList.add("signed-in");
+        authNameEl.textContent = authState.name || authState.email;
+        authBtn.textContent = "Sign Out";
+        loginOpen = false;
+        loginPanel.classList.remove("open", "full");
+        messagesEl.classList.remove("hidden");
+        composer.classList.remove("hidden");
+      } else if (authMode === "EMPLOYEE_ONLY") {
+        roleBadge.textContent = "Locked";
+        roleBadge.classList.remove("signed-in");
+        authNameEl.textContent = "Sign in required";
+        authBtn.textContent = "Sign In";
+        loginHeading.textContent = "Employee Sign In Required";
+        loginSub.textContent = "Sign in with your company account to chat with " + agentName + ".";
+        loginCancel.style.display = "none";
+        loginPanel.classList.add("open", "full");
+        messagesEl.classList.add("hidden");
+        composer.classList.add("hidden");
+        ensureGoogleButton();
+      } else {
+        // HYBRID
+        roleBadge.textContent = "Visitor";
+        roleBadge.classList.remove("signed-in");
+        authNameEl.textContent = "Public docs";
+        authBtn.textContent = loginOpen ? "Close" : "Employee Sign In";
+        loginHeading.textContent = "Employee Sign In";
+        loginSub.textContent = "Sign in to access internal or department-restricted documents.";
+        loginCancel.style.display = "inline-block";
+        loginPanel.classList.remove("full");
+        if (loginOpen) {
+          loginPanel.classList.add("open");
+          ensureGoogleButton();
+        } else {
+          loginPanel.classList.remove("open");
+        }
+        messagesEl.classList.remove("hidden");
+        composer.classList.remove("hidden");
+      }
+    }
+
+    function completeAuth(data) {
+      var user = data.user || {};
+      authState = {
+        token: data.accessToken,
+        email: user.email || "",
+        name: user.name || user.email || "User",
+        role: user.role || "EMPLOYEE"
+      };
+      saveStoredAuth(authState);
+      loginPassword.value = "";
+      showLoginError("");
+      loginOpen = false;
+      renderUI();
+      resetMessages();
+      chatInput.focus();
+    }
+
+    function handleGoogleCredential(response) {
+      if (!response || !response.credential) return;
+      showLoginError("");
+      loginSubmit.disabled = true;
+
+      fetch(apiBase + "/api/widget/" + encodeURIComponent(embedKey) + "/auth/oauth/google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ idToken: response.credential })
+      })
+        .then(function (res) {
+          return res
+            .json()
+            .catch(function () {
+              return {};
+            })
+            .then(function (data) {
+              if (!res.ok) throw new Error(data.message || "Google sign-in failed (" + res.status + ").");
+              return data;
+            });
+        })
+        .then(completeAuth)
+        .catch(function (err) {
+          showLoginError(err.message || "Google sign-in failed.");
+        })
+        .finally(function () {
+          loginSubmit.disabled = false;
+        });
+    }
+
+    launcher.addEventListener("click", function () {
+      var willOpen = !drawer.classList.contains("open");
+      drawer.classList.toggle("open");
+      if (willOpen) {
+        if (authMode === "EMPLOYEE_ONLY" && !authState) {
+          loginEmail.focus();
+        } else {
+          chatInput.focus();
+        }
+      }
+    });
+
+    closeBtn.addEventListener("click", function () {
+      drawer.classList.remove("open");
+    });
+
+    authBtn.addEventListener("click", function () {
+      if (authState) {
+        authState = null;
+        clearStoredAuth();
+        loginOpen = authMode === "EMPLOYEE_ONLY";
+        renderUI();
+        resetMessages();
+        return;
+      }
+      if (authMode === "EMPLOYEE_ONLY") {
+        loginEmail.focus();
+        return;
+      }
+      showLoginError("");
+      loginOpen = !loginOpen;
+      renderUI();
+      if (loginOpen) loginEmail.focus();
+    });
+
+    loginCancel.addEventListener("click", function () {
+      showLoginError("");
+      loginOpen = false;
+      renderUI();
+    });
+
+    loginForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (loginSubmit.disabled) return;
+      showLoginError("");
+      loginSubmit.disabled = true;
+      loginSubmit.textContent = "Signing In...";
+
+      fetch(apiBase + "/api/widget/" + encodeURIComponent(embedKey) + "/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          email: loginEmail.value.trim(),
+          password: loginPassword.value
+        })
+      })
+        .then(function (res) {
+          return res
+            .json()
+            .catch(function () {
+              return {};
+            })
+            .then(function (data) {
+              if (!res.ok) throw new Error(data.message || "Sign-in failed (" + res.status + ").");
+              return data;
+            });
+        })
+        .then(completeAuth)
+        .catch(function (err) {
+          showLoginError(err.message || "Sign-in failed.");
+        })
+        .finally(function () {
+          loginSubmit.disabled = false;
+          loginSubmit.textContent = "Sign In";
+        });
+    });
+
+    composer.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (sending) return;
+      var text = chatInput.value.trim();
+      if (!text) return;
+      if (authMode === "EMPLOYEE_ONLY" && !authState) return;
+
+      appendMessage("user", text);
+      chatInput.value = "";
+      sending = true;
+      chatInput.disabled = true;
+      sendBtn.disabled = true;
+
+      var typingEl = appendTyping();
+      var headers = { "Content-Type": "application/json", Accept: "application/json" };
+      if (authState && authState.token) {
+        headers.Authorization = "Bearer " + authState.token;
+      }
+
+      fetch(apiBase + "/api/widget/" + encodeURIComponent(embedKey) + "/chat", {
+        method: "POST",
+        headers: headers,
+        body: JSON.stringify({ message: text })
+      })
+        .then(function (res) {
+          return res
+            .json()
+            .catch(function () {
+              return {};
+            })
+            .then(function (data) {
+              return { ok: res.ok, status: res.status, data: data };
+            });
+        })
+        .then(function (result) {
+          typingEl.remove();
+          if (!result.ok) {
+            if (result.status === 401 && authState) {
+              authState = null;
+              clearStoredAuth();
+              loginOpen = true;
+              renderUI();
+              showLoginError("Your session expired. Please sign in again.");
+              return;
+            }
+            appendMessage("error", result.data.message || "Request failed (" + result.status + ").");
+            return;
+          }
+          appendMessage("bot", result.data.reply || "", result.data.sources || []);
+        })
+        .catch(function (err) {
+          typingEl.remove();
+          appendMessage("error", "Network error: " + (err.message || "Could not reach Agentra."));
+        })
+        .finally(function () {
+          sending = false;
+          chatInput.disabled = false;
+          sendBtn.disabled = false;
+          chatInput.focus();
+        });
+    });
+
+    renderUI();
+    resetMessages();
+  }
+
+  onBodyReady(function () {
+    fetchConfig()
+      .then(function (config) {
+        if (!config || !config.active) {
+          console.warn("[Agentra] Widget is inactive and will not be mounted.");
+          return;
+        }
+        mountWidget(config);
+      })
+      .catch(function (err) {
+        console.warn("[Agentra] Widget failed to initialize:", err && err.message ? err.message : err);
+      });
+  });
+})();

@@ -16,6 +16,7 @@ import com.agentra.backend.user.repository.UserRepository;
 import com.agentra.backend.user.service.UserService;
 import com.agentra.backend.widget.dto.WidgetChatResponse;
 import com.agentra.backend.widget.dto.WidgetConfigResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -31,24 +32,27 @@ public class WidgetService {
     private final ChatService chatService;
     private final UserRepository userRepository;
     private final UserService userService;
+    private final String googleClientId;
 
     public WidgetService(
             AgentRepository agentRepository,
             ChatService chatService,
             UserRepository userRepository,
-            UserService userService
+            UserService userService,
+            @Value("${agentra.oauth.google.client-id:}") String googleClientId
     ) {
         this.agentRepository = agentRepository;
         this.chatService = chatService;
         this.userRepository = userRepository;
         this.userService = userService;
+        this.googleClientId = (googleClientId == null || googleClientId.isBlank()) ? null : googleClientId.trim();
     }
 
     @Transactional(readOnly = true)
     public WidgetConfigResponse getConfig(String embedKey, String requestOrigin) {
         Agent agent = resolveAgent(embedKey);
         validateOrigin(agent, requestOrigin);
-        return new WidgetConfigResponse(agent.getName(), agent.isActive(), agent.getAuthMode());
+        return new WidgetConfigResponse(agent.getName(), agent.isActive(), agent.getAuthMode(), googleClientId);
     }
 
     public WidgetChatResponse chat(
