@@ -2,6 +2,7 @@ package com.agentra.backend.widget.service;
 
 import com.agentra.backend.agent.entity.Agent;
 import com.agentra.backend.agent.repository.AgentRepository;
+import com.agentra.backend.chat.dto.ChatMessageResponse;
 import com.agentra.backend.chat.dto.ChatRequest;
 import com.agentra.backend.chat.dto.ChatResponse;
 import com.agentra.backend.chat.model.AgentExecutionContext;
@@ -24,6 +25,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
 
 @Service
 public class WidgetService {
@@ -59,21 +62,61 @@ public class WidgetService {
             String embedKey,
             String requestOrigin,
             Authentication authentication,
+            String visitorTokenHeader,
             ChatRequest request
     ) {
         Agent agent = resolveAgent(embedKey);
         validateOrigin(agent, requestOrigin);
 
         AgentExecutionContext context = resolveExecutionContext(agent, authentication);
+        String resolvedVisitorToken = resolveVisitorToken(request.visitorToken(), visitorTokenHeader);
+        ChatRequest effectiveRequest = new ChatRequest(request.message(), request.sessionId(), resolvedVisitorToken);
 
-        ChatResponse response = chatService.chat(context, request);
+        ChatResponse response = chatService.chat(context, effectiveRequest);
         return new WidgetChatResponse(
+                response.sessionId(),
                 response.agentName(),
                 response.reply(),
                 response.grounded(),
                 response.sources(),
                 response.timestamp()
         );
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChatMessageResponse> getSessionMessages(
+            String embedKey,
+            String requestOrigin,
+            Authentication authentication,
+            String visitorTokenHeader,
+            UUID sessionId
+    ) {
+        Agent agent = resolveActiveAgentAndValidateOrigin(embedKey, requestOrigin);
+        AgentExecutionContext context = resolveExecutionContext(agent, authentication);
+        return chatService.getSessionMessages(context, sessionId, visitorTokenHeader);
+    }
+
+    @Transactional
+    public void deleteSession(
+            String embedKey,
+            String requestOrigin,
+            Authentication authentication,
+            String visitorTokenHeader,
+            UUID sessionId
+    ) {
+        Agent agent = resolveActiveAgentAndValidateOrigin(embedKey, requestOrigin);
+        AgentExecutionContext context = resolveExecutionContext(agent, authentication);
+        chatService.deleteSession(context, sessionId, visitorTokenHeader);
+    }
+
+    private String resolveVisitorToken(String bodyToken, String headerToken) {
+        if (headerToken != null && !headerToken.isBlank()) {
+            return headerToken.trim();
+        }
+        if (bodyToken != null && !bodyToken.isBlank()) {
+            return bodyToken.trim();
+        }
+        return null;
     }
 
     @Transactional(readOnly = true)

@@ -4,10 +4,17 @@ import com.agentra.backend.agent.entity.Agent;
 import com.agentra.backend.agent.repository.AgentRepository;
 import com.agentra.backend.aiconfig.dto.AiConfigResponse;
 import com.agentra.backend.aiconfig.service.AiProviderConfigService;
+import com.agentra.backend.chat.dto.ChatMessageResponse;
 import com.agentra.backend.chat.dto.ChatRequest;
 import com.agentra.backend.chat.dto.ChatResponse;
+import com.agentra.backend.chat.dto.ChatSessionSummaryResponse;
 import com.agentra.backend.chat.dto.SourceCitation;
+import com.agentra.backend.chat.entity.ChatMessage;
+import com.agentra.backend.chat.entity.ChatMessageRole;
+import com.agentra.backend.chat.entity.ChatSession;
 import com.agentra.backend.chat.model.AgentExecutionContext;
+import com.agentra.backend.chat.repository.ChatMessageRepository;
+import com.agentra.backend.chat.repository.ChatSessionRepository;
 import com.agentra.backend.chat.service.GeminiClientService.GeminiFunctionCall;
 import com.agentra.backend.chat.service.GeminiClientService.GeminiTurnResult;
 import com.agentra.backend.common.exception.ResourceNotFoundException;
@@ -15,12 +22,20 @@ import com.agentra.backend.mcp.service.McpToolLoaderService;
 import com.agentra.backend.tool.AgentTool;
 import com.agentra.backend.tool.ToolExecutionResult;
 import com.agentra.backend.tool.ToolRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,26 +44,42 @@ import java.util.UUID;
 @Service
 public class ChatService {
 
+    private static final Logger log = LoggerFactory.getLogger(ChatService.class);
     private static final int MAX_TOOL_TURNS = 5;
+    private static final int MAX_TITLE_LENGTH = 50;
+    private static final int MAX_VISITOR_TOKEN_LENGTH = 120;
+    private static final TypeReference<List<SourceCitation>> SOURCE_LIST_TYPE = new TypeReference<>() {
+    };
 
     private final AgentRepository agentRepository;
     private final AiProviderConfigService aiConfigService;
     private final GeminiClientService geminiClientService;
     private final ToolRegistry toolRegistry;
     private final McpToolLoaderService mcpToolLoaderService;
+    private final ChatSessionRepository chatSessionRepository;
+    private final ChatMessageRepository chatMessageRepository;
+    private final TransactionTemplate transactionTemplate;
+    private final JsonMapper jsonMapper;
 
     public ChatService(
             AgentRepository agentRepository,
             AiProviderConfigService aiConfigService,
             GeminiClientService geminiClientService,
             ToolRegistry toolRegistry,
-            McpToolLoaderService mcpToolLoaderService
+            McpToolLoaderService mcpToolLoaderService,
+            ChatSessionRepository chatSessionRepository,
+            ChatMessageRepository chatMessageRepository,
+            PlatformTransactionManager transactionManager
     ) {
         this.agentRepository = agentRepository;
         this.aiConfigService = aiConfigService;
         this.geminiClientService = geminiClientService;
         this.toolRegistry = toolRegistry;
         this.mcpToolLoaderService = mcpToolLoaderService;
+        this.chatSessionRepository = chatSessionRepository;
+        this.chatMessageRepository = chatMessageRepository;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.jsonMapper = JsonMapper.builder().build();
     }
 
     public ChatResponse chat(AgentExecutionContext context, ChatRequest request) {
@@ -65,6 +96,18 @@ public class ChatService {
         AiConfigResponse config = aiConfigService.getGeminiConfig(companyId);
         String decryptedApiKey = aiConfigService.getDecryptedGeminiApiKey(companyId);
         String userQuestion = request.message().trim();
+        String visitorToken = normalizeVisitorToken(request.visitorToken());
+
+        ChatSession existingSession = null;
+        List<ChatMessage> historyMessages = List.of();
+        if (request.sessionId() != null) {
+            existingSession = resolveOwnedSession(context, request.sessionId(), visitorToken);
+            List<ChatMessage> recentDesc = new ArrayList<>(
+                    chatMessageRepository.findTop10BySessionIdOrderByCreatedAtDesc(existingSession.getId())
+            );
+            Collections.reverse(recentDesc);
+            historyMessages = recentDesc;
+        }
 
         // Merge built-in tools + tenant's live MCP tools (built-in tools take priority)
         Map<String, AgentTool> toolsByName = new LinkedHashMap<>();
@@ -81,6 +124,13 @@ public class ChatService {
         String systemPrompt = buildSystemPrompt(agent.getSystemPrompt(), context);
 
         List<Map<String, Object>> contents = new ArrayList<>();
+        for (ChatMessage msg : historyMessages) {
+            String geminiRole = msg.getRole() == ChatMessageRole.ASSISTANT ? "model" : "user";
+            contents.add(Map.of(
+                    "role", geminiRole,
+                    "parts", List.of(Map.of("text", msg.getContent()))
+            ));
+        }
         contents.add(Map.of(
                 "role", "user",
                 "parts", List.of(Map.of("text", userQuestion))
@@ -103,15 +153,15 @@ public class ChatService {
                         ? "I could not generate a response for that request."
                         : turnResult.text();
 
-                return new ChatResponse(
-                        companyId,
-                        agent.getId(),
-                        agent.getName(),
-                        config.modelName(),
+                return persistAndBuildResponse(
+                        context,
+                        agent,
+                        existingSession,
+                        visitorToken,
+                        userQuestion,
                         finalReply,
-                        !sources.isEmpty(),
                         sources,
-                        OffsetDateTime.now(ZoneOffset.UTC)
+                        config.modelName()
                 );
             }
 
@@ -137,16 +187,200 @@ public class ChatService {
         }
 
         List<SourceCitation> sources = List.copyOf(collectedCitations.values());
+        String fallbackReply = "I reached the maximum number of tool calls while processing your request. Please try narrowing down your question.";
+        return persistAndBuildResponse(
+                context,
+                agent,
+                existingSession,
+                visitorToken,
+                userQuestion,
+                fallbackReply,
+                sources,
+                config.modelName()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChatSessionSummaryResponse> listSessions(UUID companyId, UUID userId) {
+        return chatSessionRepository.findAllByCompanyIdAndUserIdOrderByUpdatedAtDesc(companyId, userId)
+                .stream()
+                .map(ChatSessionSummaryResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChatMessageResponse> getSessionMessages(
+            AgentExecutionContext context,
+            UUID sessionId,
+            String visitorToken
+    ) {
+        ChatSession session = resolveOwnedSession(context, sessionId, normalizeVisitorToken(visitorToken));
+        return chatMessageRepository.findAllBySessionIdOrderByCreatedAtAsc(session.getId())
+                .stream()
+                .map(msg -> new ChatMessageResponse(
+                        msg.getId(),
+                        msg.getRole().name(),
+                        msg.getContent(),
+                        deserializeSources(msg.getSourcesJson()),
+                        msg.getCreatedAt()
+                ))
+                .toList();
+    }
+
+    @Transactional
+    public void deleteSession(AgentExecutionContext context, UUID sessionId, String visitorToken) {
+        ChatSession session = resolveOwnedSession(context, sessionId, normalizeVisitorToken(visitorToken));
+        chatSessionRepository.delete(session);
+    }
+
+    @Transactional
+    public void deleteAllUserSessions(UUID companyId, UUID userId) {
+        chatSessionRepository.deleteAllByCompanyIdAndUserId(companyId, userId);
+    }
+
+    private ChatResponse persistAndBuildResponse(
+            AgentExecutionContext context,
+            Agent agent,
+            ChatSession existingSession,
+            String visitorToken,
+            String userQuestion,
+            String assistantReply,
+            List<SourceCitation> sources,
+            String modelName
+    ) {
+        OffsetDateTime userTimestamp = OffsetDateTime.now(ZoneOffset.UTC);
+        OffsetDateTime assistantTimestamp = userTimestamp.plusNanos(1_000_000);
+        String serializedSources = serializeSources(sources);
+
+        UUID savedSessionId = transactionTemplate.execute(status -> {
+            ChatSession session = existingSession;
+            if (session == null) {
+                UUID ownerUserId = context.authenticated() ? context.userId() : null;
+                String sessionVisitorToken = context.authenticated()
+                        ? null
+                        : (visitorToken != null ? visitorToken : UUID.randomUUID().toString());
+                session = new ChatSession(
+                        context.companyId(),
+                        agent.getId(),
+                        ownerUserId,
+                        sessionVisitorToken,
+                        deriveTitle(userQuestion)
+                );
+            } else {
+                session.touch(assistantTimestamp);
+            }
+
+            ChatSession persistedSession = chatSessionRepository.save(session);
+
+            chatMessageRepository.save(new ChatMessage(
+                    persistedSession.getId(),
+                    context.companyId(),
+                    ChatMessageRole.USER,
+                    userQuestion,
+                    null,
+                    userTimestamp
+            ));
+
+            chatMessageRepository.save(new ChatMessage(
+                    persistedSession.getId(),
+                    context.companyId(),
+                    ChatMessageRole.ASSISTANT,
+                    assistantReply,
+                    serializedSources,
+                    assistantTimestamp
+            ));
+
+            return persistedSession.getId();
+        });
+
         return new ChatResponse(
-                companyId,
+                savedSessionId,
+                context.companyId(),
                 agent.getId(),
                 agent.getName(),
-                config.modelName(),
-                "I reached the maximum number of tool calls while processing your request. Please try narrowing down your question.",
+                modelName,
+                assistantReply,
                 !sources.isEmpty(),
                 sources,
-                OffsetDateTime.now(ZoneOffset.UTC)
+                assistantTimestamp
         );
+    }
+
+    private ChatSession resolveOwnedSession(
+            AgentExecutionContext context,
+            UUID sessionId,
+            String normalizedVisitorToken
+    ) {
+        if (sessionId == null) {
+            throw new ResourceNotFoundException("Chat session not found.");
+        }
+
+        if (context.authenticated()) {
+            return chatSessionRepository
+                    .findByIdAndCompanyIdAndUserId(sessionId, context.companyId(), context.userId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Chat session not found."));
+        }
+
+        if (normalizedVisitorToken == null) {
+            throw new ResourceNotFoundException("Chat session not found.");
+        }
+
+        return chatSessionRepository
+                .findByIdAndCompanyIdAndUserIdIsNullAndVisitorToken(
+                        sessionId,
+                        context.companyId(),
+                        normalizedVisitorToken
+                )
+                .orElseThrow(() -> new ResourceNotFoundException("Chat session not found."));
+    }
+
+    private String normalizeVisitorToken(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed.length() > MAX_VISITOR_TOKEN_LENGTH
+                ? trimmed.substring(0, MAX_VISITOR_TOKEN_LENGTH)
+                : trimmed;
+    }
+
+    private String deriveTitle(String message) {
+        String collapsed = message.replaceAll("\\s+", " ").trim();
+        if (collapsed.isEmpty()) {
+            return "New Conversation";
+        }
+        if (collapsed.length() <= MAX_TITLE_LENGTH) {
+            return collapsed;
+        }
+        return collapsed.substring(0, MAX_TITLE_LENGTH).trim();
+    }
+
+    private String serializeSources(List<SourceCitation> sources) {
+        if (sources == null || sources.isEmpty()) {
+            return null;
+        }
+        try {
+            return jsonMapper.writeValueAsString(sources);
+        } catch (Exception ex) {
+            log.warn("Failed to serialize source citations: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    private List<SourceCitation> deserializeSources(String sourcesJson) {
+        if (sourcesJson == null || sourcesJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<SourceCitation> parsed = jsonMapper.readValue(sourcesJson, SOURCE_LIST_TYPE);
+            return parsed != null ? parsed : List.of();
+        } catch (Exception ex) {
+            log.warn("Failed to deserialize source citations: {}", ex.getMessage());
+            return List.of();
+        }
     }
 
     private ToolExecutionResult executeToolSafely(

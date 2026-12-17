@@ -43,8 +43,8 @@ public class SecurityConfig {
         // Public embeddable widget endpoints (domain whitelist enforced per-tenant in WidgetService)
         CorsConfiguration widgetConfig = new CorsConfiguration();
         widgetConfig.setAllowedOriginPatterns(List.of("*"));
-        widgetConfig.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
-        widgetConfig.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin"));
+        widgetConfig.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
+        widgetConfig.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Agentra-Visitor-Token"));
         widgetConfig.setAllowCredentials(false);
         widgetConfig.setMaxAge(3600L);
 
@@ -116,6 +116,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/agents/me").hasAnyRole("COMPANY_ADMIN", "MANAGER", "EMPLOYEE")
                         .requestMatchers(HttpMethod.PATCH, "/api/agents/me").hasRole("COMPANY_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/chat").hasAnyRole("COMPANY_ADMIN", "MANAGER", "EMPLOYEE")
+                        .requestMatchers("/api/chat/**").hasAnyRole("COMPANY_ADMIN", "MANAGER", "EMPLOYEE")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

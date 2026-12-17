@@ -38,6 +38,52 @@
   var accent = /^#[0-9a-fA-F]{3,8}$/.test(accentAttr) ? accentAttr : "#2563eb";
 
   var STORAGE_KEY = "agentra_widget_auth_" + embedKey;
+  var VISITOR_KEY = "agentra_widget_visitor_" + embedKey;
+  var SESSION_KEY = "agentra_widget_session_" + embedKey;
+
+  function generateVisitorToken() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return "v_" + window.crypto.randomUUID();
+      }
+    } catch (_) {}
+    return "v_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  }
+
+  function getOrCreateVisitorToken() {
+    try {
+      var existing = window.sessionStorage.getItem(VISITOR_KEY);
+      if (existing && existing.trim()) return existing.trim();
+      var created = generateVisitorToken();
+      window.sessionStorage.setItem(VISITOR_KEY, created);
+      return created;
+    } catch (_) {
+      return generateVisitorToken();
+    }
+  }
+
+  function loadStoredSessionId() {
+    try {
+      var val = window.sessionStorage.getItem(SESSION_KEY);
+      return val && val.trim() ? val.trim() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveStoredSessionId(sessionId) {
+    try {
+      if (sessionId) {
+        window.sessionStorage.setItem(SESSION_KEY, String(sessionId));
+      }
+    } catch (_) {}
+  }
+
+  function clearStoredSessionId() {
+    try {
+      window.sessionStorage.removeItem(SESSION_KEY);
+    } catch (_) {}
+  }
 
   function loadStoredAuth() {
     try {
@@ -156,6 +202,13 @@
       ".ag-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; min-width: 0; }" +
       ".ag-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }" +
       ".ag-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; flex-shrink: 0; }" +
+      ".ag-header-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }" +
+      ".ag-icon-btn {" +
+      "  background: transparent; border: none; color: #cbd5e1; line-height: 1;" +
+      "  cursor: pointer; padding: 5px 7px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;" +
+      "}" +
+      ".ag-icon-btn:hover { color: #ffffff; background: rgba(255,255,255,0.12); }" +
+      ".ag-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }" +
       ".ag-close {" +
       "  background: transparent; border: none; color: #cbd5e1; font-size: 20px; line-height: 1;" +
       "  cursor: pointer; padding: 2px 6px; border-radius: 6px;" +
@@ -284,7 +337,17 @@
       '<div class="ag-drawer" id="ag-drawer" role="dialog" aria-label="' + escapeHtml(agentName) + '">' +
       '  <div class="ag-header">' +
       '    <div class="ag-title"><span class="ag-dot"></span><span class="ag-title-text">' + escapeHtml(agentName) + "</span></div>" +
-      '    <button type="button" class="ag-close" id="ag-close" aria-label="Close chat">&times;</button>' +
+      '    <div class="ag-header-actions">' +
+      '      <button type="button" class="ag-icon-btn" id="ag-clear" title="Clear Chat" aria-label="Clear chat">' +
+      '        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '          <polyline points="3 6 5 6 21 6"></polyline>' +
+      '          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>' +
+      '          <path d="M10 11v6"></path><path d="M14 11v6"></path>' +
+      '          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>' +
+      "        </svg>" +
+      "      </button>" +
+      '      <button type="button" class="ag-close" id="ag-close" aria-label="Close chat">&times;</button>' +
+      "    </div>" +
       "  </div>" +
       '  <div class="ag-auth-bar" id="ag-auth-bar">' +
       '    <div class="ag-auth-info">' +
@@ -320,6 +383,7 @@
 
     var launcher = shadow.getElementById("ag-launcher");
     var drawer = shadow.getElementById("ag-drawer");
+    var clearBtn = shadow.getElementById("ag-clear");
     var closeBtn = shadow.getElementById("ag-close");
     var authBar = shadow.getElementById("ag-auth-bar");
     var roleBadge = shadow.getElementById("ag-role-badge");
@@ -342,6 +406,8 @@
     var sendBtn = shadow.getElementById("ag-send");
 
     var authState = authMode === "PUBLIC" ? null : loadStoredAuth();
+    var visitorToken = getOrCreateVisitorToken();
+    var sessionId = loadStoredSessionId();
     var loginOpen = false;
     var sending = false;
     var googleRendered = false;
@@ -442,6 +508,8 @@
     }
 
     function renderUI() {
+      clearBtn.style.display = authMode === "EMPLOYEE_ONLY" && !authState ? "none" : "inline-flex";
+
       if (authMode === "PUBLIC") {
         authBar.classList.remove("visible");
         loginPanel.classList.remove("open", "full");
@@ -494,6 +562,22 @@
       }
     }
 
+    function buildAuthHeaders(includeContentType) {
+      var headers = { Accept: "application/json", "X-Agentra-Visitor-Token": visitorToken };
+      if (includeContentType) {
+        headers["Content-Type"] = "application/json";
+      }
+      if (authState && authState.token) {
+        headers.Authorization = "Bearer " + authState.token;
+      }
+      return headers;
+    }
+
+    function clearSessionState() {
+      sessionId = null;
+      clearStoredSessionId();
+    }
+
     function completeAuth(data) {
       var user = data.user || {};
       authState = {
@@ -503,6 +587,7 @@
         role: user.role || "EMPLOYEE"
       };
       saveStoredAuth(authState);
+      clearSessionState();
       loginPassword.value = "";
       showLoginError("");
       loginOpen = false;
@@ -557,10 +642,32 @@
       drawer.classList.remove("open");
     });
 
+    clearBtn.addEventListener("click", function () {
+      if (sending) return;
+      var activeSessionId = sessionId;
+      clearSessionState();
+      resetMessages();
+
+      if (activeSessionId) {
+        fetch(
+          apiBase +
+            "/api/widget/" +
+            encodeURIComponent(embedKey) +
+            "/sessions/" +
+            encodeURIComponent(activeSessionId),
+          {
+            method: "DELETE",
+            headers: buildAuthHeaders(false)
+          }
+        ).catch(function () {});
+      }
+    });
+
     authBtn.addEventListener("click", function () {
       if (authState) {
         authState = null;
         clearStoredAuth();
+        clearSessionState();
         loginOpen = authMode === "EMPLOYEE_ONLY";
         renderUI();
         resetMessages();
@@ -632,15 +739,19 @@
       sendBtn.disabled = true;
 
       var typingEl = appendTyping();
-      var headers = { "Content-Type": "application/json", Accept: "application/json" };
-      if (authState && authState.token) {
-        headers.Authorization = "Bearer " + authState.token;
+      var headers = buildAuthHeaders(true);
+      var payload = {
+        message: text,
+        visitorToken: visitorToken
+      };
+      if (sessionId) {
+        payload.sessionId = sessionId;
       }
 
       fetch(apiBase + "/api/widget/" + encodeURIComponent(embedKey) + "/chat", {
         method: "POST",
         headers: headers,
-        body: JSON.stringify({ message: text })
+        body: JSON.stringify(payload)
       })
         .then(function (res) {
           return res
@@ -658,13 +769,22 @@
             if (result.status === 401 && authState) {
               authState = null;
               clearStoredAuth();
+              clearSessionState();
               loginOpen = true;
               renderUI();
+              resetMessages();
               showLoginError("Your session expired. Please sign in again.");
               return;
             }
+            if (result.status === 404 && sessionId) {
+              clearSessionState();
+            }
             appendMessage("error", result.data.message || "Request failed (" + result.status + ").");
             return;
+          }
+          if (result.data && result.data.sessionId) {
+            sessionId = String(result.data.sessionId);
+            saveStoredSessionId(sessionId);
           }
           appendMessage("bot", result.data.reply || "", result.data.sources || []);
         })
@@ -680,8 +800,53 @@
         });
     });
 
+    function restoreSessionHistory() {
+      if (!sessionId) return;
+      if (authMode === "EMPLOYEE_ONLY" && !authState) return;
+
+      fetch(
+        apiBase +
+          "/api/widget/" +
+          encodeURIComponent(embedKey) +
+          "/sessions/" +
+          encodeURIComponent(sessionId) +
+          "/messages",
+        {
+          method: "GET",
+          headers: buildAuthHeaders(false)
+        }
+      )
+        .then(function (res) {
+          if (res.status === 404 || res.status === 403) {
+            clearSessionState();
+            return null;
+          }
+          if (res.status === 401 && authState) {
+            authState = null;
+            clearStoredAuth();
+            clearSessionState();
+            renderUI();
+            resetMessages();
+            return null;
+          }
+          if (!res.ok) return null;
+          return res.json();
+        })
+        .then(function (messages) {
+          if (!Array.isArray(messages) || messages.length === 0) return;
+          messagesEl.innerHTML = "";
+          for (var i = 0; i < messages.length; i++) {
+            var msg = messages[i];
+            var kind = String(msg.role || "").toUpperCase() === "USER" ? "user" : "bot";
+            appendMessage(kind, msg.content || "", kind === "bot" ? msg.sources || [] : []);
+          }
+        })
+        .catch(function () {});
+    }
+
     renderUI();
     resetMessages();
+    restoreSessionHistory();
   }
 
   onBodyReady(function () {
