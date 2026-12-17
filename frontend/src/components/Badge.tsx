@@ -4,12 +4,12 @@ import type { DocumentAccessLevel, DocumentStatus, Role } from '../types'
 import { accessLevelLabel, roleLabel } from '../lib/format'
 
 const tones = {
-  neutral: 'border-hairline bg-stone text-ink-soft',
-  success: 'border-sage/25 bg-sage-tint text-sage',
-  warning: 'border-ochre/25 bg-ochre-tint text-ochre',
-  danger: 'border-crimson/25 bg-crimson-tint text-crimson',
-  info: 'border-accent/25 bg-accent-tint text-accent',
-  sky: 'border-hairline bg-paper text-ink',
+  neutral: 'bg-slate-100 text-slate-700 ring-slate-200',
+  success: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  warning: 'bg-amber-50 text-amber-700 ring-amber-200',
+  danger: 'bg-rose-50 text-rose-700 ring-rose-200',
+  info: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
+  sky: 'bg-sky-50 text-sky-700 ring-sky-200',
 } as const
 
 type Tone = keyof typeof tones
@@ -26,7 +26,7 @@ export function Badge({
   return (
     <span
       title={title}
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-semibold leading-5 ${tones[tone]}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${tones[tone]}`}
     >
       {children}
     </span>
@@ -34,10 +34,10 @@ export function Badge({
 }
 
 const roleTones: Record<Role, Tone> = {
-  SUPER_ADMIN: 'danger',
-  COMPANY_ADMIN: 'info',
+  SUPER_ADMIN: 'info',
+  COMPANY_ADMIN: 'neutral',
   MANAGER: 'warning',
-  EMPLOYEE: 'neutral',
+  EMPLOYEE: 'sky',
 }
 
 export function RoleBadge({ role }: { role: Role }) {
@@ -76,7 +76,7 @@ export function AccessLevelBadge({ accessLevel }: { accessLevel: DocumentAccessL
 const fileTypeTones: Record<string, Tone> = {
   PDF: 'danger',
   TXT: 'neutral',
-  MD: 'info',
+  MD: 'sky',
 }
 
 export function FileTypeBadge({ fileType }: { fileType: string }) {

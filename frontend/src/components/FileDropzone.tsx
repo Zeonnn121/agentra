@@ -42,8 +42,10 @@ export function FileDropzone({
         if (disabled || uploading) return
         pickFile(event.dataTransfer.files)
       }}
-      className={`rounded-xl border border-dashed p-5 transition-colors duration-150 ${
-        dragActive ? 'border-accent bg-accent-tint' : 'border-hairline bg-stone/60 hover:border-[#cfc8bb]'
+      className={`rounded-2xl border-2 border-dashed p-5 transition ${
+        dragActive
+          ? 'border-indigo-400 bg-indigo-50/70'
+          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'
       } ${disabled ? 'opacity-60' : ''}`}
     >
       <input
@@ -59,14 +61,14 @@ export function FileDropzone({
       />
 
       <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-left">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-paper text-accent">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200">
           {uploading ? <Spinner className="h-5 w-5" /> : <UploadCloud className="h-5 w-5" aria-hidden="true" />}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-ink">
+          <p className="text-sm font-medium text-slate-900">
             {uploading ? 'Uploading and indexing…' : 'Drop a document here'}
           </p>
-          <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">
+          <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
             PDF, TXT or MD · up to 10 MB per file
           </p>
         </div>

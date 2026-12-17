@@ -40,7 +40,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !loading) onCancel()
       }}
@@ -50,29 +50,23 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-description"
-        className="reveal w-full max-w-md rounded-xl border border-hairline bg-paper p-6"
+        className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
       >
         <div className="flex items-start gap-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-crimson/20 bg-crimson-tint text-crimson">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-600">
             <AlertTriangle className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <h2
-              id="confirm-dialog-title"
-              className="font-display text-xl font-semibold tracking-[-0.02em] text-ink"
-            >
+            <h2 id="confirm-dialog-title" className="text-base font-semibold text-slate-900">
               {title}
             </h2>
-            <p
-              id="confirm-dialog-description"
-              className="mt-1.5 text-sm leading-relaxed text-ink-soft"
-            >
+            <p id="confirm-dialog-description" className="mt-1 text-sm leading-relaxed text-slate-500">
               {description}
             </p>
           </div>
         </div>
 
-        <div className="mt-6 flex justify-end gap-2 border-t border-hairline pt-4">
+        <div className="mt-6 flex justify-end gap-2">
           <Button ref={cancelRef} variant="secondary" onClick={onCancel} disabled={loading}>
             {cancelLabel}
           </Button>

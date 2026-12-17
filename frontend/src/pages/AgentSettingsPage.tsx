@@ -5,13 +5,7 @@ import { useToast } from '../context/ToastContext'
 import { api, ApiError, describeApiError } from '../lib/api'
 import { Badge } from '../components/Badge'
 import { Button } from '../components/Button'
-import {
-  ErrorNotice,
-  FormField,
-  inputClass,
-  selectClass,
-  textareaClass,
-} from '../components/FormField'
+import { ErrorNotice, FormField, inputClass, textareaClass } from '../components/FormField'
 import { InlineLoader } from '../components/Spinner'
 import { PageHeader, SectionCard } from '../components/PageHeader'
 import type { AgentAuthMode, AgentSummary } from '../types'
@@ -193,7 +187,7 @@ export function AgentSettingsPage() {
   }
 
   return (
-    <div className="reveal space-y-6">
+    <div className="space-y-6">
       <PageHeader
         title="Agent settings"
         description="Control how your company agent introduces itself and when employees are allowed to use it."
@@ -216,16 +210,16 @@ export function AgentSettingsPage() {
       {loadError ? <ErrorNotice message={loadError} onRetry={() => void loadAgent()} /> : null}
 
       {missingAgent ? (
-        <div className="flex items-start gap-3 rounded-lg border border-ochre/25 bg-ochre-tint px-4 py-3 text-sm text-ochre">
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p className="leading-relaxed">
-            No agent exists for this company yet. Fill in the form and save to create one. The new
-            agent starts inactive until you switch it on.
+            No agent exists for this company yet. Fill in the form and save to create one — the
+            new agent starts inactive until you switch it on.
           </p>
         </div>
       ) : null}
 
-      <form id="agent-settings-form" onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-[1.55fr_1fr]">
+      <form id="agent-settings-form" onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-6">
           <SectionCard title="Identity" description="Shown in the chat header and alongside answers.">
             <div className="space-y-4">
@@ -264,7 +258,7 @@ export function AgentSettingsPage() {
                 <select
                   id="agent-auth-mode"
                   name="authMode"
-                  className={selectClass}
+                  className={inputClass}
                   value={authMode}
                   onChange={(event) => setAuthMode(event.target.value as AgentAuthMode)}
                 >
@@ -298,19 +292,17 @@ export function AgentSettingsPage() {
             title="System prompt"
             description="Instructions the model receives with every question."
             actions={
-              <span className="font-mono text-xs tabular-nums text-ink-faint">
-                {systemPrompt.length} / 8000
-              </span>
+              <span className="text-xs tabular-nums text-slate-400">{systemPrompt.length} / 8000</span>
             }
           >
             <div className="space-y-4">
               {!promptFromServer ? (
-                <div className="flex items-start gap-2.5 rounded-lg border border-hairline bg-stone px-3.5 py-3 text-xs leading-relaxed text-ink-soft">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
+                <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs leading-relaxed text-slate-600">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                   <span>
                     For security the agent endpoint returns only the name and active status, so the
                     saved prompt is not loaded from the server. Your last saved prompt is
-                    remembered in this browser. Enter the prompt here to save any other change.
+                    remembered in this browser — enter the prompt here to save any other change.
                   </span>
                 </div>
               ) : null}
@@ -325,7 +317,7 @@ export function AgentSettingsPage() {
                   id="agent-prompt"
                   name="systemPrompt"
                   className={`${textareaClass} min-h-56 font-mono text-[13px]`}
-                  placeholder="You are Acme Technologies' official AI assistant. Be concise and always sign off as Acme AI."
+                  placeholder="You are Acme Technologies' official AI assistant. Be concise and always sign off with — Acme AI."
                   value={systemPrompt}
                   maxLength={8000}
                   onChange={(event) => setSystemPrompt(event.target.value)}
@@ -334,7 +326,7 @@ export function AgentSettingsPage() {
             </div>
           </SectionCard>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-hairline pt-5">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Button
               variant="secondary"
               onClick={handleReset}
@@ -358,8 +350,10 @@ export function AgentSettingsPage() {
           <SectionCard title="Availability" description="Whether employees can talk to the agent.">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-sm font-medium text-ink">{isActive ? 'Active' : 'Inactive'}</p>
-                <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                <p className="text-sm font-medium text-slate-900">
+                  {isActive ? 'Active' : 'Inactive'}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500">
                   {isActive
                     ? 'Chat is enabled for company admins and employees.'
                     : 'Chat is blocked with an "inactive" banner until you enable it.'}
@@ -372,13 +366,13 @@ export function AgentSettingsPage() {
                 aria-checked={isActive}
                 aria-label="Toggle agent availability"
                 onClick={() => setIsActive((current) => !current)}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-paper ${
-                  isActive ? 'border-sage bg-sage' : 'border-hairline bg-[#d8d2c6]'
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 focus-visible:ring-offset-2 ${
+                  isActive ? 'bg-emerald-500' : 'bg-slate-300'
                 }`}
               >
                 <span
-                  className={`inline-block h-4.5 w-4.5 transform rounded-full bg-paper transition-transform duration-150 ${
-                    isActive ? 'translate-x-[1.35rem]' : 'translate-x-0.5'
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                    isActive ? 'translate-x-[1.375rem]' : 'translate-x-0.5'
                   }`}
                 />
               </button>
@@ -386,19 +380,16 @@ export function AgentSettingsPage() {
           </SectionCard>
 
           <SectionCard title="Agent record">
-            <dl className="divide-y divide-hairline text-sm">
-              <div className="flex items-start justify-between gap-3 pb-3">
-                <dt className="text-ink-soft">Agent ID</dt>
-                <dd
-                  className="max-w-[12rem] truncate font-mono text-xs text-ink"
-                  title={agent?.id}
-                >
+            <dl className="space-y-3 text-sm">
+              <div className="flex items-start justify-between gap-3">
+                <dt className="text-slate-500">Agent ID</dt>
+                <dd className="max-w-[12rem] truncate font-mono text-xs text-slate-700" title={agent?.id}>
                   {agent?.id ?? 'Not created yet'}
                 </dd>
               </div>
-              <div className="space-y-2 py-3">
+              <div className="space-y-1">
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-ink-soft">Embed key</dt>
+                  <dt className="text-slate-500">Embed key</dt>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -409,19 +400,19 @@ export function AgentSettingsPage() {
                     Copy
                   </Button>
                 </div>
-                <dd className="break-all rounded-lg border border-hairline bg-stone px-2.5 py-2 font-mono text-xs text-ink">
+                <dd className="break-all rounded-lg bg-slate-50 px-2.5 py-2 font-mono text-xs text-slate-700">
                   {agent?.embedKey ?? 'Not created yet'}
                 </dd>
               </div>
-              <div className="flex items-start justify-between gap-3 pt-3">
-                <dt className="text-ink-soft">Status</dt>
-                <dd className="font-medium text-ink">{isActive ? 'Active' : 'Inactive'}</dd>
+              <div className="flex items-start justify-between gap-3">
+                <dt className="text-slate-500">Status</dt>
+                <dd>{isActive ? 'Active' : 'Inactive'}</dd>
               </div>
             </dl>
           </SectionCard>
 
-          <div className="flex items-start gap-2.5 rounded-xl border border-hairline bg-stone/60 px-4 py-3 text-xs leading-relaxed text-ink-soft">
-            <Bot className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
+          <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-500 shadow-sm">
+            <Bot className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
             <p>
               Keep the prompt focused on company knowledge. The agent is already instructed to
               answer only from retrieved document chunks.
