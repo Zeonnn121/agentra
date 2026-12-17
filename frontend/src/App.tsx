@@ -13,6 +13,7 @@ import { DocumentsPage } from './pages/DocumentsPage'
 import { AgentSettingsPage } from './pages/AgentSettingsPage'
 import { AiConfigPage } from './pages/AiConfigPage'
 import { CompanyOverviewPage } from './pages/CompanyOverviewPage'
+import { McpServersPage } from './pages/McpServersPage'
 import { TeamPage } from './pages/TeamPage'
 import { CompaniesPage } from './pages/CompaniesPage'
 
@@ -68,6 +69,7 @@ export default function App() {
                   <Route path="team" element={<TeamPage />} />
                   <Route path="agent" element={<AgentSettingsPage />} />
                   <Route path="ai-config" element={<AiConfigPage />} />
+                  <Route path="mcp-servers" element={<McpServersPage />} />
                   <Route path="company" element={<CompanyOverviewPage />} />
                 </Route>
 

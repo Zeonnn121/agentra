@@ -9,10 +9,13 @@ import type {
   ChatSessionSummary,
   Company,
   CreateCompanyPayload,
+  CreateMcpServerPayload,
   CreateTeamMemberPayload,
   DocumentRecord,
   GoogleOAuthPayload,
   LoginResponse,
+  McpServerRecord,
+  McpTestResult,
   RegisterAdminPayload,
   RegisterCompanyResponse,
   RegisteredUser,
@@ -20,6 +23,7 @@ import type {
   TenantUserProfile,
   UpdateAgentPayload,
   UpdateDocumentAccessPayload,
+  UpdateMcpServerPayload,
   UpdateTeamMemberPayload,
   UpdateUserAccessPayload,
   UploadDocumentOptions,
@@ -213,6 +217,18 @@ export const api = {
     getGemini: (signal?: AbortSignal) => request<AiConfig>('/api/ai-config/gemini', { signal }),
     saveGemini: (payload: UpsertAiConfigPayload) =>
       request<AiConfig>('/api/ai-config/gemini', { method: 'PUT', body: payload }),
+  },
+
+  mcpServers: {
+    list: (signal?: AbortSignal) => request<McpServerRecord[]>('/api/mcp-servers', { signal }),
+    create: (payload: CreateMcpServerPayload) =>
+      request<McpServerRecord>('/api/mcp-servers', { method: 'POST', body: payload }),
+    update: (serverId: string, payload: UpdateMcpServerPayload) =>
+      request<McpServerRecord>(`/api/mcp-servers/${serverId}`, { method: 'PATCH', body: payload }),
+    test: (serverId: string) =>
+      request<McpTestResult>(`/api/mcp-servers/${serverId}/test`, { method: 'POST' }),
+    remove: (serverId: string) =>
+      request<void>(`/api/mcp-servers/${serverId}`, { method: 'DELETE' }),
   },
 
   documents: {

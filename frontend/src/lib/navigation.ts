@@ -1,4 +1,4 @@
-import { Bot, Building2, FileText, KeyRound, MessageSquare, Users } from 'lucide-react'
+import { Bot, Building2, FileText, KeyRound, MessageSquare, Plug, Users } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Role } from '../types'
 
@@ -44,6 +44,13 @@ const AI_CONFIG: NavItem = {
   icon: KeyRound,
 }
 
+const MCP_SERVERS: NavItem = {
+  to: '/mcp-servers',
+  label: 'MCP Servers',
+  description: 'External tool integrations',
+  icon: Plug,
+}
+
 const COMPANY: NavItem = {
   to: '/company',
   label: 'Company Overview',
@@ -60,7 +67,7 @@ const COMPANIES: NavItem = {
 
 export function navItemsFor(role: Role): NavItem[] {
   if (role === 'SUPER_ADMIN') return [COMPANIES]
-  if (role === 'COMPANY_ADMIN') return [CHAT, DOCUMENTS, TEAM, AGENT, AI_CONFIG, COMPANY]
+  if (role === 'COMPANY_ADMIN') return [CHAT, DOCUMENTS, TEAM, AGENT, AI_CONFIG, MCP_SERVERS, COMPANY]
   return [CHAT, DOCUMENTS]
 }
 

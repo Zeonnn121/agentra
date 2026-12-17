@@ -258,6 +258,46 @@ export interface WidgetChatResponse {
   timestamp: string
 }
 
+/** GET /api/mcp-servers, POST /api/mcp-servers, PATCH /api/mcp-servers/{serverId} */
+export interface McpServerRecord {
+  id: string
+  companyId: string
+  name: string
+  serverUrl: string
+  hasAuthHeader: boolean
+  allowInPublicWidget: boolean
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateMcpServerPayload {
+  name: string
+  serverUrl: string
+  authHeader?: string
+  allowInPublicWidget?: boolean
+  isActive?: boolean
+}
+
+export interface UpdateMcpServerPayload {
+  name?: string
+  serverUrl?: string
+  authHeader?: string
+  clearAuthHeader?: boolean
+  allowInPublicWidget?: boolean
+  isActive?: boolean
+}
+
+/** POST /api/mcp-servers/{serverId}/test */
+export interface McpTestResult {
+  serverId: string
+  serverName: string
+  reachable: boolean
+  toolCount: number
+  discoveredTools: string[]
+  error: string | null
+}
+
 /** Standard backend error body for all 4xx/5xx responses. */
 export interface ApiErrorPayload {
   timestamp: string
