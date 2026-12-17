@@ -211,6 +211,7 @@ export interface SourceCitation {
 }
 
 export interface ChatResponse {
+  sessionId: string
   companyId: string
   agentId: string
   agentName: string
@@ -221,15 +222,35 @@ export interface ChatResponse {
   timestamp: string
 }
 
+/** GET /api/chat/sessions */
+export interface ChatSessionSummary {
+  id: string
+  agentId: string
+  title: string
+  createdAt: string
+  updatedAt: string
+}
+
+/** GET /api/chat/sessions/{sessionId}/messages */
+export interface ChatMessageRecord {
+  id: string
+  role: 'USER' | 'ASSISTANT' | string
+  content: string
+  sources: SourceCitation[]
+  createdAt: string
+}
+
 /** GET /api/widget/{embedKey}/config */
 export interface WidgetConfigResponse {
   agentName: string
   active: boolean
   authMode: AgentAuthMode
+  googleClientId?: string | null
 }
 
 /** POST /api/widget/{embedKey}/chat */
 export interface WidgetChatResponse {
+  sessionId: string
   agentName: string
   reply: string
   grounded: boolean

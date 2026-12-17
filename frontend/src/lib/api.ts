@@ -4,7 +4,9 @@ import type {
   AiConfig,
   ApiErrorPayload,
   AuthenticatedUser,
+  ChatMessageRecord,
   ChatResponse,
+  ChatSessionSummary,
   Company,
   CreateCompanyPayload,
   CreateTeamMemberPayload,
@@ -237,7 +239,18 @@ export const api = {
   },
 
   chat: {
-    send: (message: string) => request<ChatResponse>('/api/chat', { method: 'POST', body: { message } }),
+    send: (message: string, sessionId?: string | null) =>
+      request<ChatResponse>('/api/chat', {
+        method: 'POST',
+        body: sessionId ? { message, sessionId } : { message },
+      }),
+    listSessions: (signal?: AbortSignal) =>
+      request<ChatSessionSummary[]>('/api/chat/sessions', { signal }),
+    getSessionMessages: (sessionId: string, signal?: AbortSignal) =>
+      request<ChatMessageRecord[]>(`/api/chat/sessions/${sessionId}/messages`, { signal }),
+    deleteSession: (sessionId: string) =>
+      request<void>(`/api/chat/sessions/${sessionId}`, { method: 'DELETE' }),
+    clearSessions: () => request<void>('/api/chat/sessions', { method: 'DELETE' }),
   },
 
   widget: {
@@ -247,12 +260,20 @@ export const api = {
         omitAuthToken: true,
         skipUnauthorizedHandling: true,
       }),
-    chat: (embedKey: string, message: string, bearerToken?: string) =>
+    chat: (
+      embedKey: string,
+      message: string,
+      options?: { bearerToken?: string; sessionId?: string; visitorToken?: string },
+    ) =>
       request<WidgetChatResponse>(`/api/widget/${encodeURIComponent(embedKey)}/chat`, {
         method: 'POST',
-        body: { message },
-        bearerToken,
-        omitAuthToken: !bearerToken,
+        body: {
+          message,
+          ...(options?.sessionId ? { sessionId: options.sessionId } : {}),
+          ...(options?.visitorToken ? { visitorToken: options.visitorToken } : {}),
+        },
+        bearerToken: options?.bearerToken,
+        omitAuthToken: !options?.bearerToken,
         skipUnauthorizedHandling: true,
       }),
   },

@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { AlertTriangle, Bot, RefreshCw, Send, Sparkles } from 'lucide-react'
+import {
+  AlertTriangle,
+  Bot,
+  MessageSquarePlus,
+  PanelLeft,
+  RefreshCw,
+  Send,
+  Sparkles,
+  Trash2,
+} from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { api, ApiError, describeApiError } from '../lib/api'
 import { formatTimeAgo, initials } from '../lib/format'
 import { Button } from '../components/Button'
 import { Badge, GroundedBadge } from '../components/Badge'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorNotice } from '../components/FormField'
 import { InlineLoader, Spinner } from '../components/Spinner'
 import { SourceCitations } from '../components/SourceCitations'
-import type { AgentSummary, SourceCitation } from '../types'
+import type { AgentSummary, ChatSessionSummary, SourceCitation } from '../types'
 
 interface ChatEntry {
   id: string
@@ -43,9 +53,20 @@ export function ChatPage() {
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
 
+  const [sessions, setSessions] = useState<ChatSessionSummary[]>([])
+  const [loadingSessions, setLoadingSessions] = useState(true)
+  const [sessionsError, setSessionsError] = useState<string | null>(null)
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
+  const [loadingMessages, setLoadingMessages] = useState(false)
+  const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null)
+  const [confirmClearAll, setConfirmClearAll] = useState(false)
+  const [clearingAll, setClearingAll] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+
   const idCounter = useRef(0)
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const messagesAbortRef = useRef<AbortController | null>(null)
 
   const nextId = () => {
     idCounter.current += 1
@@ -72,15 +93,130 @@ export function ChatPage() {
     }
   }, [])
 
+  const loadSessions = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) {
+      setLoadingSessions(true)
+      setSessionsError(null)
+    }
+
+    try {
+      const list = await api.chat.listSessions()
+      setSessions(list)
+      setSessionsError(null)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      if (!options?.silent) {
+        setSessionsError(describeApiError(error, 'Could not load conversation history.'))
+      }
+    } finally {
+      if (!options?.silent) setLoadingSessions(false)
+    }
+  }, [])
+
   useEffect(() => {
     void loadAgent()
-  }, [loadAgent])
+    void loadSessions()
+  }, [loadAgent, loadSessions])
+
+  useEffect(() => {
+    return () => {
+      messagesAbortRef.current?.abort()
+    }
+  }, [])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages, sending])
 
-  const canChat = agentState === 'ready' && agent?.isActive === true && !sending
+  const startNewChat = () => {
+    if (sending) return
+    messagesAbortRef.current?.abort()
+    setActiveSessionId(null)
+    setMessages([])
+    setLoadingMessages(false)
+    inputRef.current?.focus()
+  }
+
+  const selectSession = async (session: ChatSessionSummary) => {
+    if (sending) return
+    if (session.id === activeSessionId && messages.length > 0) return
+
+    messagesAbortRef.current?.abort()
+    const controller = new AbortController()
+    messagesAbortRef.current = controller
+
+    setActiveSessionId(session.id)
+    setLoadingMessages(true)
+    setMessages([])
+
+    try {
+      const history = await api.chat.getSessionMessages(session.id, controller.signal)
+      setMessages(
+        history.map((item) => {
+          const isUser = item.role.toUpperCase() === 'USER'
+          const sources = item.sources ?? []
+          return {
+            id: item.id,
+            role: isUser ? 'user' : 'assistant',
+            content: item.content,
+            grounded: isUser ? undefined : sources.length > 0,
+            sources: isUser ? undefined : sources,
+            timestamp: item.createdAt,
+          }
+        }),
+      )
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      toast.error('Could not open conversation', describeApiError(error))
+      if (error instanceof ApiError && error.status === 404) {
+        setActiveSessionId(null)
+        void loadSessions({ silent: true })
+      }
+    } finally {
+      if (messagesAbortRef.current === controller) {
+        setLoadingMessages(false)
+      }
+    }
+  }
+
+  const handleDeleteSession = async (sessionId: string) => {
+    if (deletingSessionId || sending) return
+    setDeletingSessionId(sessionId)
+
+    try {
+      await api.chat.deleteSession(sessionId)
+      setSessions((current) => current.filter((item) => item.id !== sessionId))
+      if (activeSessionId === sessionId) {
+        setActiveSessionId(null)
+        setMessages([])
+      }
+      toast.success('Conversation deleted')
+    } catch (error) {
+      toast.error('Delete failed', describeApiError(error))
+    } finally {
+      setDeletingSessionId(null)
+    }
+  }
+
+  const handleClearAllSessions = async () => {
+    if (clearingAll) return
+    setClearingAll(true)
+
+    try {
+      await api.chat.clearSessions()
+      setSessions([])
+      setActiveSessionId(null)
+      setMessages([])
+      setConfirmClearAll(false)
+      toast.success('Chat history cleared')
+    } catch (error) {
+      toast.error('Could not clear history', describeApiError(error))
+    } finally {
+      setClearingAll(false)
+    }
+  }
+
+  const canChat = agentState === 'ready' && agent?.isActive === true && !sending && !loadingMessages
 
   const handleSend = async () => {
     const text = input.trim()
@@ -94,7 +230,10 @@ export function ChatPage() {
     setSending(true)
 
     try {
-      const response = await api.chat.send(text)
+      const response = await api.chat.send(text, activeSessionId)
+      if (response.sessionId) {
+        setActiveSessionId(response.sessionId)
+      }
 
       setMessages((current) => [
         ...current,
@@ -109,8 +248,14 @@ export function ChatPage() {
           timestamp: response.timestamp,
         },
       ])
+
+      void loadSessions({ silent: true })
     } catch (error) {
       const message = describeApiError(error, 'The agent could not answer that question.')
+      if (error instanceof ApiError && error.status === 404 && activeSessionId) {
+        setActiveSessionId(null)
+        void loadSessions({ silent: true })
+      }
       setMessages((current) => [
         ...current,
         {
@@ -155,74 +300,189 @@ export function ChatPage() {
           : 'Ask a question about your company documents…'
 
   return (
-    <div className="flex h-[calc(100dvh-7rem)] min-h-[32rem] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <header className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
-          <Bot className="h-5 w-5" aria-hidden="true" />
-        </span>
-
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-slate-900">
-            {agentState === 'ready' && agent ? agent.name : 'Company Agent'}
-          </p>
-          <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
-            {agentState === 'ready' && agent ? (
-              <>
-                <span
-                  className={`inline-flex h-1.5 w-1.5 rounded-full ${
-                    agent.isActive ? 'bg-emerald-500' : 'bg-slate-400'
-                  }`}
-                  aria-hidden="true"
-                />
-                <span>{agent.isActive ? 'Active' : 'Inactive'}</span>
-                <span className="text-slate-300" aria-hidden="true">·</span>
-              </>
+    <div className="flex h-[calc(100dvh-7rem)] min-h-[32rem] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      {sidebarOpen ? (
+        <aside className="flex w-64 shrink-0 flex-col border-r border-slate-100 bg-slate-50/70 sm:w-72">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="flex-1 justify-start"
+              onClick={startNewChat}
+              disabled={sending}
+              icon={<MessageSquarePlus className="h-4 w-4 text-indigo-600" aria-hidden="true" />}
+            >
+              New chat
+            </Button>
+            {sessions.length > 0 ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirmClearAll(true)}
+                disabled={sending || clearingAll}
+                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                title="Clear all chat history"
+                aria-label="Clear all chat history"
+                icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+              >
+                <span className="sr-only">Clear all</span>
+              </Button>
             ) : null}
-            <span>Grounded in your company documents</span>
           </div>
-        </div>
 
-        {messages.length > 0 ? (
-          <Badge tone="neutral">{messages.filter((message) => message.role === 'user').length} questions</Badge>
-        ) : null}
-      </header>
+          <div className="scrollbar-slim min-h-0 flex-1 overflow-y-auto p-2">
+            {loadingSessions ? (
+              <div className="flex items-center justify-center py-8 text-xs text-slate-400">
+                <Spinner className="mr-2 h-3.5 w-3.5" /> Loading history…
+              </div>
+            ) : sessionsError ? (
+              <div className="p-2">
+                <ErrorNotice message={sessionsError} onRetry={() => void loadSessions()} />
+              </div>
+            ) : sessions.length === 0 ? (
+              <p className="px-3 py-6 text-center text-xs leading-relaxed text-slate-400">
+                No saved conversations yet. Start a chat to save multi-turn history.
+              </p>
+            ) : (
+              <ul className="space-y-1">
+                {sessions.map((session) => {
+                  const isActive = session.id === activeSessionId
+                  const isDeleting = deletingSessionId === session.id
 
-      {agentState === 'ready' && agent && !agent.isActive ? (
-        <div
-          role="status"
-          className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs leading-relaxed text-amber-800 sm:px-5"
-        >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            This agent is currently inactive. A company administrator must enable it in Agent
-            Settings before the workspace can chat.
-          </span>
-        </div>
+                  return (
+                    <li key={session.id} className="group relative flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => void selectSession(session)}
+                        disabled={sending || isDeleting}
+                        className={`flex min-w-0 flex-1 flex-col rounded-xl px-3 py-2 pr-8 text-left transition ${
+                          isActive
+                            ? 'bg-indigo-50 text-indigo-900 ring-1 ring-indigo-200/80'
+                            : 'text-slate-700 hover:bg-white hover:shadow-xs'
+                        }`}
+                      >
+                        <span className="truncate text-xs font-medium" title={session.title}>
+                          {session.title}
+                        </span>
+                        <span className="mt-0.5 text-[11px] text-slate-400">
+                          {formatTimeAgo(session.updatedAt)}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteSession(session.id)}
+                        disabled={isDeleting || sending}
+                        aria-label={`Delete conversation ${session.title}`}
+                        title="Delete conversation"
+                        className="absolute right-1.5 rounded-lg p-1.5 text-slate-400 opacity-0 transition hover:bg-rose-50 hover:text-rose-600 focus:opacity-100 group-hover:opacity-100 disabled:opacity-40"
+                      >
+                        {isDeleting ? (
+                          <Spinner className="h-3.5 w-3.5" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </aside>
       ) : null}
 
-      <div className="scrollbar-slim min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        {agentState === 'loading' ? <InlineLoader label="Loading agent…" /> : null}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setSidebarOpen((open) => !open)}
+            aria-label={sidebarOpen ? 'Hide conversation history' : 'Show conversation history'}
+            title={sidebarOpen ? 'Hide history' : 'Show history'}
+            icon={<PanelLeft className="h-4 w-4" aria-hidden="true" />}
+          >
+            <span className="sr-only">Toggle history</span>
+          </Button>
 
-        {agentState === 'missing' ? (
-          <EmptyState
-            icon={<Bot className="h-6 w-6" aria-hidden="true" />}
-            title="No agent configured"
-            description="This company does not have an AI agent yet. A company administrator can create or restore one from Agent Settings."
-            action={
-              <Button variant="secondary" size="sm" onClick={() => void loadAgent()} icon={<RefreshCw className="h-4 w-4" />}>
-                Check again
-              </Button>
-            }
-          />
-        ) : null}
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
+            <Bot className="h-5 w-5" aria-hidden="true" />
+          </span>
 
-        {agentState === 'error' ? (
-          <div className="mx-auto max-w-xl py-10">
-            <ErrorNotice message={agentError ?? 'Could not load the company agent.'} onRetry={() => void loadAgent()} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-slate-900">
+              {agentState === 'ready' && agent ? agent.name : 'Company Agent'}
+            </p>
+            <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
+              {agentState === 'ready' && agent ? (
+                <>
+                  <span
+                    className={`inline-flex h-1.5 w-1.5 rounded-full ${
+                      agent.isActive ? 'bg-emerald-500' : 'bg-slate-400'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>{agent.isActive ? 'Active' : 'Inactive'}</span>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                </>
+              ) : null}
+              <span>Grounded in your company documents</span>
+            </div>
+          </div>
+
+          {messages.length > 0 ? (
+            <Badge tone="neutral">{messages.filter((message) => message.role === 'user').length} questions</Badge>
+          ) : null}
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={startNewChat}
+            disabled={sending || (messages.length === 0 && !activeSessionId)}
+            icon={<MessageSquarePlus className="h-4 w-4" aria-hidden="true" />}
+          >
+            New chat
+          </Button>
+        </header>
+
+        {agentState === 'ready' && agent && !agent.isActive ? (
+          <div
+            role="status"
+            className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs leading-relaxed text-amber-800 sm:px-5"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              This agent is currently inactive. A company administrator must enable it in Agent
+              Settings before the workspace can chat.
+            </span>
           </div>
         ) : null}
 
-        {agentState === 'ready' && messages.length === 0 ? (
+        <div className="scrollbar-slim min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+          {agentState === 'loading' ? <InlineLoader label="Loading agent…" /> : null}
+
+          {loadingMessages ? <InlineLoader label="Loading conversation…" /> : null}
+
+          {agentState === 'missing' ? (
+            <EmptyState
+              icon={<Bot className="h-6 w-6" aria-hidden="true" />}
+              title="No agent configured"
+              description="This company does not have an AI agent yet. A company administrator can create or restore one from Agent Settings."
+              action={
+                <Button variant="secondary" size="sm" onClick={() => void loadAgent()} icon={<RefreshCw className="h-4 w-4" />}>
+                  Check again
+                </Button>
+              }
+            />
+          ) : null}
+
+          {agentState === 'error' ? (
+            <div className="mx-auto max-w-xl py-10">
+              <ErrorNotice message={agentError ?? 'Could not load the company agent.'} onRetry={() => void loadAgent()} />
+            </div>
+          ) : null}
+
+          {agentState === 'ready' && !loadingMessages && messages.length === 0 ? (
           <div className="mx-auto flex max-w-xl flex-col items-center py-8 text-center">
             <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
               <Sparkles className="h-6 w-6" aria-hidden="true" />
@@ -368,6 +628,19 @@ export function ChatPage() {
           )}
         </p>
       </div>
+      </div>
+
+      <ConfirmDialog
+        open={confirmClearAll}
+        title="Clear all chat history?"
+        description="This permanently deletes all of your saved conversations and messages in this workspace. This cannot be undone."
+        confirmLabel="Clear all history"
+        loading={clearingAll}
+        onConfirm={() => void handleClearAllSessions()}
+        onCancel={() => {
+          if (!clearingAll) setConfirmClearAll(false)
+        }}
+      />
     </div>
   )
 }
