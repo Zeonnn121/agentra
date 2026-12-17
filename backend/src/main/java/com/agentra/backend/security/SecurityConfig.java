@@ -1,5 +1,6 @@
 package com.agentra.backend.security;
 
+import com.agentra.backend.security.ratelimit.RateLimitFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -27,14 +28,17 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final RateLimitFilter rateLimitFilter;
     private final List<String> allowedOrigins;
 
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter,
+            RateLimitFilter rateLimitFilter,
             @Value("${agentra.cors.allowed-origins:http://localhost:3000,http://localhost:5173}")
             List<String> allowedOrigins
     ) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.rateLimitFilter = rateLimitFilter;
         this.allowedOrigins = allowedOrigins;
     }
 
@@ -45,6 +49,7 @@ public class SecurityConfig {
         widgetConfig.setAllowedOriginPatterns(List.of("*"));
         widgetConfig.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
         widgetConfig.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Agentra-Visitor-Token"));
+        widgetConfig.setExposedHeaders(List.of("Retry-After", "X-Rate-Limit-Remaining"));
         widgetConfig.setAllowCredentials(false);
         widgetConfig.setMaxAge(3600L);
 
@@ -58,7 +63,7 @@ public class SecurityConfig {
         );
         dashboardConfig.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         dashboardConfig.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"));
-        dashboardConfig.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
+        dashboardConfig.setExposedHeaders(List.of("Authorization", "Content-Disposition", "Retry-After", "X-Rate-Limit-Remaining"));
         dashboardConfig.setAllowCredentials(true);
         dashboardConfig.setMaxAge(3600L);
 
@@ -119,7 +124,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/chat/**").hasAnyRole("COMPANY_ADMIN", "MANAGER", "EMPLOYEE")
                         .anyRequest().authenticated()
                 )
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(rateLimitFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

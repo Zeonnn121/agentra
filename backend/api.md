@@ -239,15 +239,48 @@ Returns **200 OK** with the same shape as the GET endpoint; it includes only whe
 
 ## Chat
 
+All `/api/chat` routes require `COMPANY_ADMIN`, `MANAGER`, or `EMPLOYEE` and are scoped to the authenticated user within their company.
+
 ### `POST /api/chat`
 
-Sends a message to the caller company's active assistant. Requires `COMPANY_ADMIN`, `MANAGER`, or `EMPLOYEE`.
+Sends a message to the caller company's active assistant.
 
-Request: `{ "message": "What is our vacation policy?" }`
+Request:
 
-`message` is required and must be at most 16,000 characters. The assistant can search uploaded company documents (pre-filtered in `pgvector` by company, `COMPLETED` status, user clearance level, department, and `ownerUserId`) and invoke authorized tools; the response indicates whether it used document sources.
+```json
+{
+  "message": "What is our vacation policy?",
+  "sessionId": "session-uuid"
+}
+```
 
-Returns **200 OK** with `companyId`, `agentId`, `agentName`, `modelUsed`, `reply`, `grounded`, `sources`, and `timestamp`. Each source has `documentId`, `fileName`, `pageNumber`, and `similarityScore`. An inactive assistant is denied (**403**); missing assistant or Gemini configuration returns **404**.
+`message` is required and must be at most 16,000 characters. `sessionId` is optional (UUID); when provided, the caller must own that session in their company and up to the last 10 messages are included as multi-turn conversation history. When omitted, a new `chat_sessions` record is created. The assistant can search uploaded company documents (pre-filtered in `pgvector` by company, `COMPLETED` status, user clearance level, department, and `ownerUserId`) and invoke authorized tools; the response indicates whether it used document sources.
+
+Returns **200 OK** with `sessionId`, `companyId`, `agentId`, `agentName`, `modelUsed`, `reply`, `grounded`, `sources`, and `timestamp`. Each source has `documentId`, `fileName`, `pageNumber`, and `similarityScore`. An inactive assistant is denied (**403**); missing assistant, Gemini configuration, or unowned/unknown `sessionId` returns **404**.
+
+### `GET /api/chat/sessions`
+
+Lists the authenticated user's conversation sessions in their company, ordered by `updatedAt` descending.
+
+Returns **200 OK** with an array of `ChatSessionSummaryResponse` objects: `id`, `agentId`, `title`, `createdAt`, and `updatedAt`.
+
+### `GET /api/chat/sessions/{sessionId}/messages`
+
+Returns all persisted messages for a conversation session owned by the caller in their company, ordered chronologically.
+
+Returns **200 OK** with an array of `ChatMessageResponse` objects: `id`, `role` (`USER` or `ASSISTANT`), `content`, `sources`, and `createdAt`. Unknown or non-owned sessions return **404**.
+
+### `DELETE /api/chat/sessions/{sessionId}`
+
+Permanently deletes a single conversation session owned by the caller (cascading to its messages).
+
+Returns **204 No Content**; unknown or non-owned sessions return **404**.
+
+### `DELETE /api/chat/sessions`
+
+Permanently deletes all conversation sessions owned by the caller in their company.
+
+Returns **204 No Content**.
 
 ## Documents
 
@@ -316,17 +349,55 @@ Returns **202 Accepted** with a `DocumentResponse`; missing document returns **4
 
 Widget endpoints are public and use the `{embedKey}` rather than a user token. If the assistant has configured allowed origins, requests must include an `Origin` header matching one of them. Chat authorization also follows the configured assistant `authMode`; `EMPLOYEE_ONLY` requires a signed-in user from the same company.
 
+### `GET /widget.js`
+
+Publicly serves the zero-dependency, Shadow DOM-isolated embeddable widget script (`src/main/resources/static/widget.js`). Embed on any site with:
+
+```html
+<script src="http://localhost:8080/widget.js" data-embed-key="ag_pub_..."></script>
+```
+
+Optional attributes: `data-api-base`, `data-position` (`bottom-right` default or `bottom-left`), and `data-accent` (hex color, default `#2563eb`).
+
 ### `GET /api/widget/{embedKey}/config`
 
 Gets the assistant's public widget settings.
 
-Returns **200 OK** with `agentName`, `active`, and `authMode`. Unknown embed key returns **404**; a disallowed/missing required origin returns **403**.
+Returns **200 OK** with `agentName`, `active`, `authMode`, and `googleClientId` (`null` when Google OAuth2 is not configured). Unknown embed key returns **404**; a disallowed/missing required origin returns **403**.
+
+### `POST /api/widget/{embedKey}/auth/login`
+
+Authenticates a company user from an embedded widget using email and password, enforcing active assistant status, the `Origin` whitelist, and cross-tenant company membership.
+
+Request: `{ "email": "alex@example.com", "password": "password123" }`
+
+Returns **200 OK** with the standard `AuthResponse` (`accessToken`, `tokenType`, `expiresInMs`, `user`). Inactive assistant, disallowed/missing origin, or cross-tenant user returns **403**; invalid credentials return **401**; unknown embed key returns **404**.
+
+### `POST /api/widget/{embedKey}/auth/oauth/google`
+
+Authenticates a pre-registered company user from an embedded widget using a Google ID token, enforcing active assistant status, the `Origin` whitelist, and cross-tenant company membership.
+
+Request: `{ "idToken": "<google_id_token>" }`
+
+Returns **200 OK** with the standard `AuthResponse`. Inactive assistant, disallowed/missing origin, unregistered Google email, or cross-tenant user returns **403**; invalid/unverified token returns **401**.
 
 ### `POST /api/widget/{embedKey}/chat`
 
-Sends a message through the widget. Request body is the same `{ "message": "..." }` shape and validation as `POST /api/chat`. An optional bearer token (standard or Google OAuth2) may be supplied for authenticated widget modes; anonymous visitors have clearance level `0` (`PUBLIC` documents only), while authenticated users receive their role's clearance (`1`–`3`), `department`, and `userId` document filtering.
+Sends a message through the widget. Request body supports `{ "message": "...", "sessionId": "optional-uuid", "visitorToken": "optional-token" }` (and optional `X-Agentra-Visitor-Token` header). An optional bearer token (standard or Google OAuth2) may be supplied for authenticated widget modes; anonymous visitors have clearance level `0` (`PUBLIC` documents only) and isolate conversation memory by `visitorToken`, while authenticated users receive their role's clearance (`1`–`3`), `department`, and `userId` document and session filtering.
 
-Returns **200 OK** with `agentName`, `reply`, `grounded`, `sources`, and `timestamp`. Each source has `documentId`, `fileName`, `pageNumber`, and `similarityScore`. The assistant must be active; origin, authentication-mode, and company-membership restrictions apply.
+Returns **200 OK** with `sessionId`, `agentName`, `reply`, `grounded`, `sources`, and `timestamp`. Each source has `documentId`, `fileName`, `pageNumber`, and `similarityScore`. The assistant must be active; origin, authentication-mode, and company-membership restrictions apply.
+
+### `GET /api/widget/{embedKey}/sessions/{sessionId}/messages`
+
+Returns all persisted messages for a widget session owned by the caller (authenticated user via `Authorization: Bearer <token>`, or anonymous visitor via `X-Agentra-Visitor-Token`), enforcing active assistant status and the `Origin` whitelist.
+
+Returns **200 OK** with an array of `ChatMessageResponse` objects (`id`, `role`, `content`, `sources`, `createdAt`). Missing or unowned sessions return **404**.
+
+### `DELETE /api/widget/{embedKey}/sessions/{sessionId}`
+
+Deletes a widget session owned by the caller (authenticated user or anonymous visitor via `X-Agentra-Visitor-Token`), enforcing active assistant status and the `Origin` whitelist.
+
+Returns **204 No Content**; missing or unowned sessions return **404**.
 
 ## Errors
 

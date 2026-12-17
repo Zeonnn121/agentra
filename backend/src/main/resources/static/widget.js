@@ -596,6 +596,19 @@
       chatInput.focus();
     }
 
+    function rateLimitNotice(res, data, prefix) {
+      var retryHeader = res.headers && res.headers.get ? res.headers.get("Retry-After") : null;
+      var waitSeconds = retryHeader
+        ? parseInt(retryHeader, 10)
+        : data && data.retryAfterSeconds
+          ? data.retryAfterSeconds
+          : 0;
+      if (waitSeconds && waitSeconds > 0) {
+        return prefix + " Please wait " + waitSeconds + " seconds and try again.";
+      }
+      return (data && data.message) || prefix + " Please wait a few seconds and try again.";
+    }
+
     function handleGoogleCredential(response) {
       if (!response || !response.credential) return;
       showLoginError("");
@@ -613,6 +626,9 @@
               return {};
             })
             .then(function (data) {
+              if (res.status === 429) {
+                throw new Error(rateLimitNotice(res, data, "Too many sign-in attempts."));
+              }
               if (!res.ok) throw new Error(data.message || "Google sign-in failed (" + res.status + ").");
               return data;
             });
@@ -711,6 +727,9 @@
               return {};
             })
             .then(function (data) {
+              if (res.status === 429) {
+                throw new Error(rateLimitNotice(res, data, "Too many sign-in attempts."));
+              }
               if (!res.ok) throw new Error(data.message || "Sign-in failed (" + res.status + ").");
               return data;
             });
@@ -760,12 +779,19 @@
               return {};
             })
             .then(function (data) {
-              return { ok: res.ok, status: res.status, data: data };
+              return { ok: res.ok, status: res.status, headers: res.headers, data: data };
             });
         })
         .then(function (result) {
           typingEl.remove();
           if (!result.ok) {
+            if (result.status === 429) {
+              appendMessage(
+                "error",
+                rateLimitNotice(result, result.data, "You're sending messages too fast.")
+              );
+              return;
+            }
             if (result.status === 401 && authState) {
               authState = null;
               clearStoredAuth();
