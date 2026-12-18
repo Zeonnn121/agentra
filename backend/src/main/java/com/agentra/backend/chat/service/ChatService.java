@@ -22,6 +22,7 @@ import com.agentra.backend.mcp.service.McpToolLoaderService;
 import com.agentra.backend.tool.AgentTool;
 import com.agentra.backend.tool.ToolExecutionResult;
 import com.agentra.backend.tool.ToolRegistry;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
@@ -29,9 +30,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -40,12 +43,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
 public class ChatService {
 
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
     private static final int MAX_TOOL_TURNS = 5;
+    private static final long SSE_TIMEOUT_MS = 120_000L;
     private static final int MAX_TITLE_LENGTH = 50;
     private static final int MAX_VISITOR_TOKEN_LENGTH = 120;
     private static final TypeReference<List<SourceCitation>> SOURCE_LIST_TYPE = new TypeReference<>() {
@@ -60,6 +67,7 @@ public class ChatService {
     private final ChatMessageRepository chatMessageRepository;
     private final TransactionTemplate transactionTemplate;
     private final JsonMapper jsonMapper;
+    private final ExecutorService streamExecutor;
 
     public ChatService(
             AgentRepository agentRepository,
@@ -80,9 +88,254 @@ public class ChatService {
         this.chatMessageRepository = chatMessageRepository;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.jsonMapper = JsonMapper.builder().build();
+        this.streamExecutor = Executors.newVirtualThreadPerTaskExecutor();
+    }
+
+    @PreDestroy
+    void shutdownExecutor() {
+        streamExecutor.shutdown();
     }
 
     public ChatResponse chat(AgentExecutionContext context, ChatRequest request) {
+        PreparedChat setup = prepareChat(context, request);
+        Map<String, SourceCitation> collectedCitations = new LinkedHashMap<>();
+
+        for (int turn = 0; turn < MAX_TOOL_TURNS; turn++) {
+            GeminiTurnResult turnResult = geminiClientService.generateWithTools(
+                    setup.decryptedApiKey(),
+                    setup.modelName(),
+                    setup.systemPrompt(),
+                    setup.contents(),
+                    setup.functionDeclarations()
+            );
+
+            if (!turnResult.hasFunctionCalls()) {
+                List<SourceCitation> sources = List.copyOf(collectedCitations.values());
+                String finalReply = turnResult.text().isEmpty()
+                        ? "I could not generate a response for that request."
+                        : turnResult.text();
+
+                return persistAndBuildResponse(
+                        context,
+                        setup.agent(),
+                        setup.existingSession(),
+                        setup.visitorToken(),
+                        setup.userQuestion(),
+                        finalReply,
+                        sources,
+                        setup.modelName()
+                );
+            }
+
+            setup.contents().add(turnResult.modelContent());
+
+            List<Map<String, Object>> responseParts = new ArrayList<>();
+            for (GeminiFunctionCall call : turnResult.functionCalls()) {
+                ToolExecutionResult executionResult = executeToolSafely(call, setup.toolsByName(), context);
+                mergeCitations(collectedCitations, executionResult.citations());
+
+                responseParts.add(Map.of(
+                        "functionResponse", Map.of(
+                                "name", call.name(),
+                                "response", executionResult.payload()
+                        )
+                ));
+            }
+
+            setup.contents().add(Map.of(
+                    "role", "user",
+                    "parts", responseParts
+            ));
+        }
+
+        List<SourceCitation> sources = List.copyOf(collectedCitations.values());
+        String fallbackReply = "I reached the maximum number of tool calls while processing your request. Please try narrowing down your question.";
+        return persistAndBuildResponse(
+                context,
+                setup.agent(),
+                setup.existingSession(),
+                setup.visitorToken(),
+                setup.userQuestion(),
+                fallbackReply,
+                sources,
+                setup.modelName()
+        );
+    }
+
+    public SseEmitter streamChat(AgentExecutionContext context, ChatRequest request) {
+        PreparedChat setup = prepareChat(context, request);
+
+        SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+        AtomicBoolean closed = new AtomicBoolean(false);
+
+        emitter.onTimeout(() -> {
+            closed.set(true);
+            emitter.complete();
+        });
+        emitter.onCompletion(() -> closed.set(true));
+        emitter.onError(ex -> closed.set(true));
+
+        streamExecutor.execute(() -> runStreamingLoop(emitter, closed, context, setup));
+        return emitter;
+    }
+
+    private void runStreamingLoop(
+            SseEmitter emitter,
+            AtomicBoolean closed,
+            AgentExecutionContext context,
+            PreparedChat setup
+    ) {
+        Map<String, SourceCitation> collectedCitations = new LinkedHashMap<>();
+
+        try {
+            for (int turn = 0; turn < MAX_TOOL_TURNS; turn++) {
+                if (closed.get()) {
+                    return;
+                }
+
+                GeminiTurnResult turnResult = geminiClientService.streamWithTools(
+                        setup.decryptedApiKey(),
+                        setup.modelName(),
+                        setup.systemPrompt(),
+                        setup.contents(),
+                        setup.functionDeclarations(),
+                        delta -> sendSseEvent(emitter, closed, "token", Map.of("text", delta))
+                );
+
+                if (closed.get()) {
+                    return;
+                }
+
+                if (!turnResult.hasFunctionCalls()) {
+                    List<SourceCitation> sources = List.copyOf(collectedCitations.values());
+                    String finalReply = turnResult.text().isEmpty()
+                            ? "I could not generate a response for that request."
+                            : turnResult.text();
+
+                    if (turnResult.text().isEmpty()) {
+                        sendSseEvent(emitter, closed, "token", Map.of("text", finalReply));
+                    }
+
+                    ChatResponse saved = persistAndBuildResponse(
+                            context,
+                            setup.agent(),
+                            setup.existingSession(),
+                            setup.visitorToken(),
+                            setup.userQuestion(),
+                            finalReply,
+                            sources,
+                            setup.modelName()
+                    );
+
+                    emitDoneAndComplete(emitter, closed, saved);
+                    return;
+                }
+
+                setup.contents().add(turnResult.modelContent());
+
+                List<Map<String, Object>> responseParts = new ArrayList<>();
+                for (GeminiFunctionCall call : turnResult.functionCalls()) {
+                    if (closed.get()) {
+                        return;
+                    }
+                    sendSseEvent(emitter, closed, "status", Map.of("message", statusMessageForTool(call.name())));
+
+                    ToolExecutionResult executionResult = executeToolSafely(call, setup.toolsByName(), context);
+                    mergeCitations(collectedCitations, executionResult.citations());
+
+                    responseParts.add(Map.of(
+                            "functionResponse", Map.of(
+                                    "name", call.name(),
+                                    "response", executionResult.payload()
+                            )
+                    ));
+                }
+
+                setup.contents().add(Map.of(
+                        "role", "user",
+                        "parts", responseParts
+                ));
+            }
+
+            List<SourceCitation> sources = List.copyOf(collectedCitations.values());
+            String fallbackReply = "I reached the maximum number of tool calls while processing your request. Please try narrowing down your question.";
+            sendSseEvent(emitter, closed, "token", Map.of("text", fallbackReply));
+
+            ChatResponse saved = persistAndBuildResponse(
+                    context,
+                    setup.agent(),
+                    setup.existingSession(),
+                    setup.visitorToken(),
+                    setup.userQuestion(),
+                    fallbackReply,
+                    sources,
+                    setup.modelName()
+            );
+            emitDoneAndComplete(emitter, closed, saved);
+        } catch (Exception ex) {
+            if (!closed.get()) {
+                log.warn("SSE chat stream failed for companyId={}: {}", context.companyId(), ex.getMessage());
+                String safeMsg = (ex.getMessage() == null || ex.getMessage().isBlank())
+                        ? "Unable to generate a response right now."
+                        : ex.getMessage();
+                sendSseEvent(emitter, closed, "error", Map.of("message", safeMsg));
+                completeQuietly(emitter, closed);
+            }
+        }
+    }
+
+    private void emitDoneAndComplete(SseEmitter emitter, AtomicBoolean closed, ChatResponse saved) {
+        Map<String, Object> donePayload = new LinkedHashMap<>();
+        donePayload.put("sessionId", saved.sessionId());
+        donePayload.put("companyId", saved.companyId());
+        donePayload.put("agentId", saved.agentId());
+        donePayload.put("agentName", saved.agentName());
+        donePayload.put("modelName", saved.modelUsed());
+        donePayload.put("usedRag", saved.grounded());
+        donePayload.put("sources", saved.sources());
+        donePayload.put("timestamp", saved.timestamp());
+
+        sendSseEvent(emitter, closed, "done", donePayload);
+        completeQuietly(emitter, closed);
+    }
+
+    private void sendSseEvent(SseEmitter emitter, AtomicBoolean closed, String eventName, Object data) {
+        if (closed.get()) {
+            return;
+        }
+        try {
+            emitter.send(SseEmitter.event().name(eventName).data(data));
+        } catch (IOException | IllegalStateException ex) {
+            closed.set(true);
+        }
+    }
+
+    private void completeQuietly(SseEmitter emitter, AtomicBoolean closed) {
+        if (closed.compareAndSet(false, true)) {
+            try {
+                emitter.complete();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private String statusMessageForTool(String toolName) {
+        if ("search_company_documents".equals(toolName)) {
+            return "Searching company documents...";
+        }
+        if ("list_company_documents".equals(toolName)) {
+            return "Listing available documents...";
+        }
+        if ("get_my_profile".equals(toolName)) {
+            return "Checking your profile...";
+        }
+        if (toolName != null && toolName.startsWith("mcp_")) {
+            return "Calling external tool...";
+        }
+        return "Running tool...";
+    }
+
+    private PreparedChat prepareChat(AgentExecutionContext context, ChatRequest request) {
         UUID companyId = context.companyId();
         Agent agent = agentRepository.findByCompanyId(companyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Agent not found for this company."));
@@ -109,7 +362,6 @@ public class ChatService {
             historyMessages = recentDesc;
         }
 
-        // Merge built-in tools + tenant's live MCP tools (built-in tools take priority)
         Map<String, AgentTool> toolsByName = new LinkedHashMap<>();
         for (AgentTool builtIn : toolRegistry.getAvailableTools(context)) {
             toolsByName.put(builtIn.name(), builtIn);
@@ -136,68 +388,32 @@ public class ChatService {
                 "parts", List.of(Map.of("text", userQuestion))
         ));
 
-        Map<String, SourceCitation> collectedCitations = new LinkedHashMap<>();
-
-        for (int turn = 0; turn < MAX_TOOL_TURNS; turn++) {
-            GeminiTurnResult turnResult = geminiClientService.generateWithTools(
-                    decryptedApiKey,
-                    config.modelName(),
-                    systemPrompt,
-                    contents,
-                    functionDeclarations
-            );
-
-            if (!turnResult.hasFunctionCalls()) {
-                List<SourceCitation> sources = List.copyOf(collectedCitations.values());
-                String finalReply = turnResult.text().isEmpty()
-                        ? "I could not generate a response for that request."
-                        : turnResult.text();
-
-                return persistAndBuildResponse(
-                        context,
-                        agent,
-                        existingSession,
-                        visitorToken,
-                        userQuestion,
-                        finalReply,
-                        sources,
-                        config.modelName()
-                );
-            }
-
-            contents.add(turnResult.modelContent());
-
-            List<Map<String, Object>> responseParts = new ArrayList<>();
-            for (GeminiFunctionCall call : turnResult.functionCalls()) {
-                ToolExecutionResult executionResult = executeToolSafely(call, toolsByName, context);
-                mergeCitations(collectedCitations, executionResult.citations());
-
-                responseParts.add(Map.of(
-                        "functionResponse", Map.of(
-                                "name", call.name(),
-                                "response", executionResult.payload()
-                        )
-                ));
-            }
-
-            contents.add(Map.of(
-                    "role", "user",
-                    "parts", responseParts
-            ));
-        }
-
-        List<SourceCitation> sources = List.copyOf(collectedCitations.values());
-        String fallbackReply = "I reached the maximum number of tool calls while processing your request. Please try narrowing down your question.";
-        return persistAndBuildResponse(
-                context,
+        return new PreparedChat(
                 agent,
-                existingSession,
-                visitorToken,
+                config.modelName(),
+                decryptedApiKey,
                 userQuestion,
-                fallbackReply,
-                sources,
-                config.modelName()
+                visitorToken,
+                existingSession,
+                toolsByName,
+                functionDeclarations,
+                systemPrompt,
+                contents
         );
+    }
+
+    private record PreparedChat(
+            Agent agent,
+            String modelName,
+            String decryptedApiKey,
+            String userQuestion,
+            String visitorToken,
+            ChatSession existingSession,
+            Map<String, AgentTool> toolsByName,
+            List<Map<String, Object>> functionDeclarations,
+            String systemPrompt,
+            List<Map<String, Object>> contents
+    ) {
     }
 
     @Transactional(readOnly = true)

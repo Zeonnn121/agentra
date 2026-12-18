@@ -20,6 +20,7 @@ import type {
   RegisterAdminPayload,
   RegisterCompanyResponse,
   RegisteredUser,
+  SourceCitation,
   SuperAdminLoginResponse,
   TenantUserProfile,
   UpdateAgentPayload,
@@ -159,6 +160,165 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return payload as T
 }
 
+export interface ChatStreamDoneEvent {
+  sessionId?: string
+  companyId?: string
+  agentId?: string
+  agentName?: string
+  modelName?: string
+  usedRag?: boolean
+  sources?: SourceCitation[]
+  timestamp?: string
+}
+
+export interface ChatStreamCallbacks {
+  signal?: AbortSignal
+  onStatus?: (message: string) => void
+  onToken?: (text: string) => void
+  onDone?: (payload: ChatStreamDoneEvent) => void
+  onError?: (message: string) => void
+}
+
+function parseSseFrame(rawFrame: string): { event: string; data: unknown } | null {
+  let eventName = 'message'
+  const dataLines: string[] = []
+
+  for (const line of rawFrame.split(/\r?\n/)) {
+    if (!line || line.startsWith(':')) continue
+    if (line.startsWith('event:')) {
+      eventName = line.slice(6).trim()
+    } else if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).trim())
+    }
+  }
+
+  if (dataLines.length === 0) return null
+  const rawData = dataLines.join('\n')
+  try {
+    return { event: eventName, data: JSON.parse(rawData) as unknown }
+  } catch {
+    return { event: eventName, data: { message: rawData } }
+  }
+}
+
+async function streamChatRequest(
+  message: string,
+  sessionId: string | null | undefined,
+  callbacks: ChatStreamCallbacks,
+): Promise<void> {
+  const headers: Record<string, string> = {
+    Accept: 'text/event-stream',
+    'Content-Type': 'application/json',
+  }
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/api/chat/stream`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(sessionId ? { message, sessionId } : { message }),
+      signal: callbacks.signal,
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new ApiError(
+      `Could not reach the Agentra API at ${API_BASE_URL}. Make sure the backend is running and VITE_API_BASE_URL is correct.`,
+      0,
+    )
+  }
+
+  if (!response.ok) {
+    const rawBody = await response.text()
+    let payload: Partial<ApiErrorPayload> & { retryAfterSeconds?: number } = {}
+    if (rawBody) {
+      try {
+        payload = JSON.parse(rawBody) as Partial<ApiErrorPayload> & { retryAfterSeconds?: number }
+      } catch {
+        // Non-JSON error body
+      }
+    }
+
+    if (response.status === 401) {
+      clearSession()
+      unauthorizedListener?.()
+    }
+
+    if (response.status === 429) {
+      const retryHeader = response.headers.get('Retry-After')
+      const waitSeconds = retryHeader
+        ? Number.parseInt(retryHeader, 10)
+        : payload.retryAfterSeconds ?? 0
+      const rateMsg =
+        Number.isFinite(waitSeconds) && waitSeconds > 0
+          ? `Rate limit exceeded. Please wait ${waitSeconds} seconds and try again.`
+          : typeof payload.message === 'string' && payload.message.trim()
+            ? payload.message
+            : 'Rate limit exceeded. Please wait a few seconds and try again.'
+      throw new ApiError(rateMsg, 429)
+    }
+
+    const messageText =
+      typeof payload.message === 'string' && payload.message.trim()
+        ? payload.message
+        : fallbackMessage(response.status)
+    throw new ApiError(messageText, response.status, payload.validationErrors ?? {})
+  }
+
+  if (!response.body) {
+    throw new ApiError('Streaming is not supported in this browser.', 0)
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder('utf-8')
+  let buffer = ''
+
+  const handleFrame = (frame: { event: string; data: unknown } | null) => {
+    if (!frame) return
+    const dataObj =
+      frame.data !== null && typeof frame.data === 'object'
+        ? (frame.data as Record<string, unknown>)
+        : {}
+
+    if (frame.event === 'status') {
+      if (typeof dataObj.message === 'string') {
+        callbacks.onStatus?.(dataObj.message)
+      }
+    } else if (frame.event === 'token') {
+      if (typeof dataObj.text === 'string' && dataObj.text.length > 0) {
+        callbacks.onToken?.(dataObj.text)
+      }
+    } else if (frame.event === 'done') {
+      callbacks.onDone?.(dataObj as unknown as ChatStreamDoneEvent)
+    } else if (frame.event === 'error') {
+      const errMsg =
+        typeof dataObj.message === 'string' && dataObj.message.trim()
+          ? dataObj.message
+          : 'Unable to complete response.'
+      callbacks.onError?.(errMsg)
+    }
+  }
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) {
+      buffer += decoder.decode()
+      const trailing = buffer.trim()
+      if (trailing) handleFrame(parseSseFrame(trailing))
+      break
+    }
+
+    buffer += decoder.decode(value, { stream: true })
+    const parts = buffer.split(/\r?\n\r?\n/)
+    buffer = parts.pop() ?? ''
+
+    for (const part of parts) {
+      if (part.trim()) handleFrame(parseSseFrame(part))
+    }
+  }
+}
+
 export const api = {
   auth: {
     login: (payload: { email: string; password: string }) =>
@@ -263,6 +423,11 @@ export const api = {
         method: 'POST',
         body: sessionId ? { message, sessionId } : { message },
       }),
+    stream: (
+      message: string,
+      sessionId: string | null | undefined,
+      callbacks: ChatStreamCallbacks,
+    ) => streamChatRequest(message, sessionId, callbacks),
     listSessions: (signal?: AbortSignal) =>
       request<ChatSessionSummary[]>('/api/chat/sessions', { signal }),
     getSessionMessages: (sessionId: string, signal?: AbortSignal) =>

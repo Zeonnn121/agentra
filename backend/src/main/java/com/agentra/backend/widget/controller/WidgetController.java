@@ -9,6 +9,7 @@ import com.agentra.backend.widget.dto.WidgetChatResponse;
 import com.agentra.backend.widget.dto.WidgetConfigResponse;
 import com.agentra.backend.widget.service.WidgetService;
 import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 import java.util.UUID;
@@ -50,6 +52,17 @@ public class WidgetController {
             @Valid @RequestBody ChatRequest request
     ) {
         return ResponseEntity.ok(widgetService.chat(embedKey, origin, authentication, visitorToken, request));
+    }
+
+    @PostMapping(value = "/{embedKey}/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamChat(
+            @PathVariable String embedKey,
+            @RequestHeader(value = "Origin", required = false) String origin,
+            @RequestHeader(value = "X-Agentra-Visitor-Token", required = false) String visitorToken,
+            Authentication authentication,
+            @Valid @RequestBody ChatRequest request
+    ) {
+        return widgetService.streamChat(embedKey, origin, authentication, visitorToken, request);
     }
 
     @GetMapping("/{embedKey}/sessions/{sessionId}/messages")

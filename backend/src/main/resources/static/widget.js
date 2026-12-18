@@ -285,6 +285,7 @@
       "}" +
       ".ag-typing span:nth-child(2) { animation-delay: 0.15s; }" +
       ".ag-typing span:nth-child(3) { animation-delay: 0.3s; }" +
+      ".ag-stream-status { font-size: 12px; color: var(--ag-muted); font-style: italic; margin-bottom: 4px; }" +
       "@keyframes ag-bounce { 0%, 80%, 100% { transform: scale(0.7); opacity: 0.5; } 40% { transform: scale(1); opacity: 1; } }" +
       ".ag-sources {" +
       "  display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; padding-top: 7px; border-top: 1px solid #f1f5f9;" +
@@ -411,6 +412,19 @@
     var loginOpen = false;
     var sending = false;
     var googleRendered = false;
+    var activeStreamController = null;
+
+    function abortActiveStream() {
+      if (activeStreamController) {
+        try {
+          activeStreamController.abort();
+        } catch (_) {}
+        activeStreamController = null;
+      }
+      sending = false;
+      chatInput.disabled = false;
+      sendBtn.disabled = false;
+    }
 
     function showLoginError(msg) {
       if (!msg) {
@@ -579,6 +593,7 @@
     }
 
     function completeAuth(data) {
+      abortActiveStream();
       var user = data.user || {};
       authState = {
         token: data.accessToken,
@@ -659,7 +674,7 @@
     });
 
     clearBtn.addEventListener("click", function () {
-      if (sending) return;
+      abortActiveStream();
       var activeSessionId = sessionId;
       clearSessionState();
       resetMessages();
@@ -681,6 +696,7 @@
 
     authBtn.addEventListener("click", function () {
       if (authState) {
+        abortActiveStream();
         authState = null;
         clearStoredAuth();
         clearSessionState();
@@ -744,6 +760,70 @@
         });
     });
 
+    function createStreamingBotBubble() {
+      var div = document.createElement("div");
+      div.className = "ag-msg bot";
+      var statusEl = document.createElement("div");
+      statusEl.className = "ag-stream-status";
+      statusEl.textContent = "Thinking...";
+      var bodyEl = document.createElement("div");
+      var sourcesEl = document.createElement("div");
+      sourcesEl.className = "ag-sources";
+      sourcesEl.style.display = "none";
+
+      div.appendChild(statusEl);
+      div.appendChild(bodyEl);
+      div.appendChild(sourcesEl);
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+
+      return {
+        root: div,
+        statusEl: statusEl,
+        bodyEl: bodyEl,
+        sourcesEl: sourcesEl
+      };
+    }
+
+    function renderBubbleSources(sourcesEl, sources) {
+      if (!Array.isArray(sources) || sources.length === 0) return;
+      var html = "";
+      for (var i = 0; i < sources.length; i++) {
+        var s = sources[i];
+        var label = escapeHtml(s.fileName || "Document");
+        if (s.pageNumber != null) {
+          label += " &middot; p. " + escapeHtml(s.pageNumber);
+        }
+        html += '<span class="ag-source-pill">' + label + "</span>";
+      }
+      sourcesEl.innerHTML = html;
+      sourcesEl.style.display = "flex";
+    }
+
+    function parseSseFrame(frameText) {
+      var eventName = "message";
+      var dataLines = [];
+      var lines = frameText.split(/\r?\n/);
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        if (!line || line.charAt(0) === ":") continue;
+        if (line.indexOf("event:") === 0) {
+          eventName = line.slice(6).trim();
+        } else if (line.indexOf("data:") === 0) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+      if (dataLines.length === 0) return null;
+      var rawData = dataLines.join("\n");
+      var parsed = {};
+      try {
+        parsed = JSON.parse(rawData);
+      } catch (_) {
+        parsed = { message: rawData };
+      }
+      return { event: eventName, data: parsed };
+    }
+
     composer.addEventListener("submit", function (e) {
       e.preventDefault();
       if (sending) return;
@@ -757,8 +837,14 @@
       chatInput.disabled = true;
       sendBtn.disabled = true;
 
-      var typingEl = appendTyping();
+      var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      activeStreamController = controller;
+
+      var bubble = createStreamingBotBubble();
+      var rawReply = "";
       var headers = buildAuthHeaders(true);
+      headers.Accept = "text/event-stream";
+
       var payload = {
         message: text,
         visitorToken: visitorToken
@@ -767,58 +853,120 @@
         payload.sessionId = sessionId;
       }
 
-      fetch(apiBase + "/api/widget/" + encodeURIComponent(embedKey) + "/chat", {
+      fetch(apiBase + "/api/widget/" + encodeURIComponent(embedKey) + "/chat/stream", {
         method: "POST",
         headers: headers,
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: controller ? controller.signal : undefined
       })
         .then(function (res) {
-          return res
-            .json()
-            .catch(function () {
-              return {};
-            })
-            .then(function (data) {
-              return { ok: res.ok, status: res.status, headers: res.headers, data: data };
+          if (!res.ok) {
+            return res
+              .json()
+              .catch(function () {
+                return {};
+              })
+              .then(function (data) {
+                bubble.root.remove();
+                if (res.status === 429) {
+                  appendMessage(
+                    "error",
+                    rateLimitNotice(res, data, "You're sending messages too fast.")
+                  );
+                  return;
+                }
+                if (res.status === 401 && authState) {
+                  authState = null;
+                  clearStoredAuth();
+                  clearSessionState();
+                  loginOpen = true;
+                  renderUI();
+                  resetMessages();
+                  showLoginError("Your session expired. Please sign in again.");
+                  return;
+                }
+                if (res.status === 404 && sessionId) {
+                  clearSessionState();
+                }
+                appendMessage("error", data.message || "Request failed (" + res.status + ").");
+              });
+          }
+
+          if (!res.body || typeof res.body.getReader !== "function") {
+            throw new Error("Streaming is not supported by this browser.");
+          }
+
+          var reader = res.body.getReader();
+          var decoder = new TextDecoder("utf-8");
+          var buffer = "";
+
+          function handleFrame(frame) {
+            if (!frame) return;
+            if (frame.event === "status") {
+              bubble.statusEl.style.display = "block";
+              bubble.statusEl.textContent = (frame.data && frame.data.message) || "Working...";
+              messagesEl.scrollTop = messagesEl.scrollHeight;
+            } else if (frame.event === "token") {
+              var delta = (frame.data && frame.data.text) || "";
+              if (delta) {
+                bubble.statusEl.style.display = "none";
+                rawReply += delta;
+                bubble.bodyEl.innerHTML = formatReplyHtml(rawReply);
+                messagesEl.scrollTop = messagesEl.scrollHeight;
+              }
+            } else if (frame.event === "done") {
+              bubble.statusEl.style.display = "none";
+              if (frame.data && frame.data.sessionId) {
+                sessionId = String(frame.data.sessionId);
+                saveStoredSessionId(sessionId);
+              }
+              renderBubbleSources(bubble.sourcesEl, (frame.data && frame.data.sources) || []);
+              messagesEl.scrollTop = messagesEl.scrollHeight;
+            } else if (frame.event === "error") {
+              bubble.statusEl.style.display = "none";
+              bubble.root.className = "ag-msg error";
+              bubble.bodyEl.textContent =
+                (frame.data && frame.data.message) || "Unable to complete response.";
+              messagesEl.scrollTop = messagesEl.scrollHeight;
+            }
+          }
+
+          function readNext() {
+            return reader.read().then(function (chunk) {
+              if (chunk.done) {
+                buffer += decoder.decode();
+                var trailing = buffer.trim();
+                if (trailing) {
+                  handleFrame(parseSseFrame(trailing));
+                }
+                return;
+              }
+              buffer += decoder.decode(chunk.value, { stream: true });
+              var parts = buffer.split(/\r?\n\r?\n/);
+              buffer = parts.pop() || "";
+              for (var i = 0; i < parts.length; i++) {
+                if (parts[i].trim()) {
+                  handleFrame(parseSseFrame(parts[i]));
+                }
+              }
+              return readNext();
             });
-        })
-        .then(function (result) {
-          typingEl.remove();
-          if (!result.ok) {
-            if (result.status === 429) {
-              appendMessage(
-                "error",
-                rateLimitNotice(result, result.data, "You're sending messages too fast.")
-              );
-              return;
-            }
-            if (result.status === 401 && authState) {
-              authState = null;
-              clearStoredAuth();
-              clearSessionState();
-              loginOpen = true;
-              renderUI();
-              resetMessages();
-              showLoginError("Your session expired. Please sign in again.");
-              return;
-            }
-            if (result.status === 404 && sessionId) {
-              clearSessionState();
-            }
-            appendMessage("error", result.data.message || "Request failed (" + result.status + ").");
-            return;
           }
-          if (result.data && result.data.sessionId) {
-            sessionId = String(result.data.sessionId);
-            saveStoredSessionId(sessionId);
-          }
-          appendMessage("bot", result.data.reply || "", result.data.sources || []);
+
+          return readNext();
         })
         .catch(function (err) {
-          typingEl.remove();
-          appendMessage("error", "Network error: " + (err.message || "Could not reach Agentra."));
+          if (err && err.name === "AbortError") {
+            bubble.root.remove();
+            return;
+          }
+          bubble.root.remove();
+          appendMessage("error", "Network error: " + (err && err.message ? err.message : "Could not reach Agentra."));
         })
         .finally(function () {
+          if (activeStreamController === controller) {
+            activeStreamController = null;
+          }
           sending = false;
           chatInput.disabled = false;
           sendBtn.disabled = false;

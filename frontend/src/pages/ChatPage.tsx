@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Send,
   Sparkles,
+  Square,
   Trash2,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -33,6 +34,8 @@ interface ChatEntry {
   modelUsed?: string
   timestamp?: string
   failed?: boolean
+  streaming?: boolean
+  statusText?: string
 }
 
 const EXAMPLE_PROMPTS = [
@@ -67,6 +70,14 @@ export function ChatPage() {
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const messagesAbortRef = useRef<AbortController | null>(null)
+  const streamAbortRef = useRef<AbortController | null>(null)
+
+  const abortActiveStream = useCallback(() => {
+    if (streamAbortRef.current) {
+      streamAbortRef.current.abort()
+      streamAbortRef.current = null
+    }
+  }, [])
 
   const nextId = () => {
     idCounter.current += 1
@@ -121,6 +132,7 @@ export function ChatPage() {
   useEffect(() => {
     return () => {
       messagesAbortRef.current?.abort()
+      streamAbortRef.current?.abort()
     }
   }, [])
 
@@ -129,8 +141,9 @@ export function ChatPage() {
   }, [messages, sending])
 
   const startNewChat = () => {
-    if (sending) return
+    abortActiveStream()
     messagesAbortRef.current?.abort()
+    setSending(false)
     setActiveSessionId(null)
     setMessages([])
     setLoadingMessages(false)
@@ -138,10 +151,11 @@ export function ChatPage() {
   }
 
   const selectSession = async (session: ChatSessionSummary) => {
-    if (sending) return
-    if (session.id === activeSessionId && messages.length > 0) return
+    if (session.id === activeSessionId && messages.length > 0 && !sending) return
 
+    abortActiveStream()
     messagesAbortRef.current?.abort()
+    setSending(false)
     const controller = new AbortController()
     messagesAbortRef.current = controller
 
@@ -222,52 +236,131 @@ export function ChatPage() {
     const text = input.trim()
     if (!text || !canChat) return
 
+    const userMsgId = nextId()
+    const assistantMsgId = nextId()
+    const previousSessionId = activeSessionId
+
     setMessages((current) => [
       ...current,
-      { id: nextId(), role: 'user', content: text, timestamp: new Date().toISOString() },
+      { id: userMsgId, role: 'user', content: text, timestamp: new Date().toISOString() },
+      {
+        id: assistantMsgId,
+        role: 'assistant',
+        content: '',
+        streaming: true,
+        statusText: 'Thinking…',
+        agentName: agent?.name,
+      },
     ])
     setInput('')
     setSending(true)
 
+    const controller = new AbortController()
+    streamAbortRef.current = controller
+
     try {
-      const response = await api.chat.send(text, activeSessionId)
-      if (response.sessionId) {
-        setActiveSessionId(response.sessionId)
+      await api.chat.stream(text, previousSessionId, {
+        signal: controller.signal,
+        onStatus: (statusMessage) => {
+          setMessages((current) =>
+            current.map((item) =>
+              item.id === assistantMsgId
+                ? { ...item, statusText: statusMessage }
+                : item,
+            ),
+          )
+        },
+        onToken: (delta) => {
+          setMessages((current) =>
+            current.map((item) =>
+              item.id === assistantMsgId
+                ? {
+                    ...item,
+                    statusText: undefined,
+                    content: item.content + delta,
+                  }
+                : item,
+            ),
+          )
+        },
+        onDone: (payload) => {
+          if (payload.sessionId) {
+            setActiveSessionId(payload.sessionId)
+          }
+          setMessages((current) =>
+            current.map((item) =>
+              item.id === assistantMsgId
+                ? {
+                    ...item,
+                    streaming: false,
+                    statusText: undefined,
+                    grounded: Boolean(payload.usedRag),
+                    sources: payload.sources ?? [],
+                    agentName: payload.agentName ?? item.agentName,
+                    modelUsed: payload.modelName,
+                    timestamp: payload.timestamp ?? new Date().toISOString(),
+                  }
+                : item,
+            ),
+          )
+          void loadSessions({ silent: true })
+        },
+        onError: (errMsg) => {
+          setMessages((current) =>
+            current.map((item) =>
+              item.id === assistantMsgId
+                ? {
+                    ...item,
+                    streaming: false,
+                    statusText: undefined,
+                    failed: true,
+                    content: item.content || errMsg,
+                    timestamp: new Date().toISOString(),
+                  }
+                : item,
+            ),
+          )
+          toast.error('Message failed', errMsg)
+        },
+      })
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        setMessages((current) =>
+          current
+            .map((item) =>
+              item.id === assistantMsgId
+                ? { ...item, streaming: false, statusText: undefined }
+                : item,
+            )
+            .filter((item) => !(item.id === assistantMsgId && item.content.length === 0)),
+        )
+        return
       }
 
-      setMessages((current) => [
-        ...current,
-        {
-          id: nextId(),
-          role: 'assistant',
-          content: response.reply,
-          grounded: response.grounded,
-          sources: response.sources ?? [],
-          agentName: response.agentName,
-          modelUsed: response.modelUsed,
-          timestamp: response.timestamp,
-        },
-      ])
-
-      void loadSessions({ silent: true })
-    } catch (error) {
       const message = describeApiError(error, 'The agent could not answer that question.')
       if (error instanceof ApiError && error.status === 404 && activeSessionId) {
         setActiveSessionId(null)
         void loadSessions({ silent: true })
       }
-      setMessages((current) => [
-        ...current,
-        {
-          id: nextId(),
-          role: 'assistant',
-          content: message,
-          failed: true,
-          timestamp: new Date().toISOString(),
-        },
-      ])
+      setMessages((current) =>
+        current.map((item) =>
+          item.id === assistantMsgId
+            ? {
+                ...item,
+                streaming: false,
+                statusText: undefined,
+                failed: true,
+                content: message,
+                timestamp: new Date().toISOString(),
+              }
+            : item,
+        ),
+      )
       toast.error('Message failed', message)
     } finally {
+      if (streamAbortRef.current === controller) {
+        streamAbortRef.current = null
+      }
       setSending(false)
       inputRef.current?.focus()
     }
@@ -552,9 +645,31 @@ export function ChatPage() {
                       </div>
                     ) : (
                       <div className="rounded-2xl rounded-tl-md border border-slate-200 bg-white px-4 py-3 shadow-sm">
-                        <div className="markdown-body">
-                          <ReactMarkdown>{message.content}</ReactMarkdown>
-                        </div>
+                        {message.streaming && message.statusText ? (
+                          <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-indigo-50/70 px-2.5 py-1 text-xs font-medium text-indigo-700">
+                            <Spinner className="h-3 w-3" />
+                            <span>{message.statusText}</span>
+                          </div>
+                        ) : null}
+
+                        {message.content ? (
+                          <div className="markdown-body">
+                            <ReactMarkdown>{message.content}</ReactMarkdown>
+                          </div>
+                        ) : message.streaming && !message.statusText ? (
+                          <div className="flex items-center gap-1.5 py-1">
+                            <span className="sr-only">The agent is writing a reply</span>
+                            {[0, 150, 300].map((delay) => (
+                              <span
+                                key={delay}
+                                className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400"
+                                style={{ animationDelay: `${delay}ms` }}
+                                aria-hidden="true"
+                              />
+                            ))}
+                          </div>
+                        ) : null}
+
                         <SourceCitations sources={message.sources ?? []} />
                       </div>
                     )}
@@ -562,25 +677,6 @@ export function ChatPage() {
                 </div>
               ),
             )}
-
-            {sending ? (
-              <div className="flex justify-start gap-3">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100">
-                  <Bot className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <div className="flex items-center gap-1.5 rounded-2xl rounded-tl-md border border-slate-200 bg-white px-4 py-3.5 shadow-sm">
-                  <span className="sr-only">The agent is writing a reply</span>
-                  {[0, 150, 300].map((delay) => (
-                    <span
-                      key={delay}
-                      className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400"
-                      style={{ animationDelay: `${delay}ms` }}
-                      aria-hidden="true"
-                    />
-                  ))}
-                </div>
-              </div>
-            ) : null}
 
             <div ref={bottomRef} />
           </div>
@@ -606,16 +702,28 @@ export function ChatPage() {
             />
           </div>
 
-          <Button
-            type="submit"
-            loading={sending}
-            disabled={!canChat || input.trim().length === 0}
-            className="h-11 w-11 rounded-2xl px-0"
-            aria-label="Send message"
-            icon={<Send className="h-4 w-4" aria-hidden="true" />}
-          >
-            {sending ? null : <span className="sr-only">Send</span>}
-          </Button>
+          {sending ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={abortActiveStream}
+              className="h-11 rounded-2xl px-3.5 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+              aria-label="Stop streaming"
+              icon={<Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />}
+            >
+              Stop
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              disabled={!canChat || input.trim().length === 0}
+              className="h-11 w-11 rounded-2xl px-0"
+              aria-label="Send message"
+              icon={<Send className="h-4 w-4" aria-hidden="true" />}
+            >
+              <span className="sr-only">Send</span>
+            </Button>
+          )}
         </form>
 
         <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[11px] text-slate-400">

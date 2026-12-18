@@ -23,6 +23,7 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.Arrays;
 import java.util.List;
@@ -65,14 +66,15 @@ public class WidgetService {
             String visitorTokenHeader,
             ChatRequest request
     ) {
-        Agent agent = resolveAgent(embedKey);
-        validateOrigin(agent, requestOrigin);
+        PreparedWidgetChat prepared = prepareWidgetChat(
+                embedKey,
+                requestOrigin,
+                authentication,
+                visitorTokenHeader,
+                request
+        );
 
-        AgentExecutionContext context = resolveExecutionContext(agent, authentication);
-        String resolvedVisitorToken = resolveVisitorToken(request.visitorToken(), visitorTokenHeader);
-        ChatRequest effectiveRequest = new ChatRequest(request.message(), request.sessionId(), resolvedVisitorToken);
-
-        ChatResponse response = chatService.chat(context, effectiveRequest);
+        ChatResponse response = chatService.chat(prepared.context(), prepared.effectiveRequest());
         return new WidgetChatResponse(
                 response.sessionId(),
                 response.agentName(),
@@ -81,6 +83,42 @@ public class WidgetService {
                 response.sources(),
                 response.timestamp()
         );
+    }
+
+    public SseEmitter streamChat(
+            String embedKey,
+            String requestOrigin,
+            Authentication authentication,
+            String visitorTokenHeader,
+            ChatRequest request
+    ) {
+        PreparedWidgetChat prepared = prepareWidgetChat(
+                embedKey,
+                requestOrigin,
+                authentication,
+                visitorTokenHeader,
+                request
+        );
+        return chatService.streamChat(prepared.context(), prepared.effectiveRequest());
+    }
+
+    private PreparedWidgetChat prepareWidgetChat(
+            String embedKey,
+            String requestOrigin,
+            Authentication authentication,
+            String visitorTokenHeader,
+            ChatRequest request
+    ) {
+        Agent agent = resolveAgent(embedKey);
+        validateOrigin(agent, requestOrigin);
+
+        AgentExecutionContext context = resolveExecutionContext(agent, authentication);
+        String resolvedVisitorToken = resolveVisitorToken(request.visitorToken(), visitorTokenHeader);
+        ChatRequest effectiveRequest = new ChatRequest(request.message(), request.sessionId(), resolvedVisitorToken);
+        return new PreparedWidgetChat(context, effectiveRequest);
+    }
+
+    private record PreparedWidgetChat(AgentExecutionContext context, ChatRequest effectiveRequest) {
     }
 
     @Transactional(readOnly = true)

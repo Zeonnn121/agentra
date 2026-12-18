@@ -59,8 +59,8 @@ export function AppShell() {
         </button>
       </div>
 
-      <nav aria-label="Primary" className="flex-1 space-y-1 overflow-y-auto px-3 py-5">
-        <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+      <nav aria-label="Primary" className="scrollbar-dark flex-1 space-y-0.5 overflow-y-auto px-3 py-3">
+        <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
           {user.role === 'SUPER_ADMIN' ? 'Platform' : 'Workspace'}
         </p>
 
@@ -69,7 +69,7 @@ export function AppShell() {
             key={item.to}
             to={item.to}
             className={({ isActive }) =>
-              `group flex items-start gap-3 rounded-xl px-3 py-2.5 transition ${
+              `group flex items-start gap-3 rounded-xl px-3 py-2 transition ${
                 isActive
                   ? 'bg-white/10 text-white shadow-sm ring-1 ring-white/10'
                   : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'

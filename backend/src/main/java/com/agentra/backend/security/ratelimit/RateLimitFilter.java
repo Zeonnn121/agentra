@@ -101,7 +101,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return rules;
         }
 
-        if ("/api/chat".equals(path)) {
+        if ("/api/chat".equals(path) || "/api/chat/stream".equals(path)) {
             AuthenticatedUser user = currentAuthenticatedUser();
             if (user != null) {
                 if (user.userId() != null) {
@@ -146,10 +146,19 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private String extractWidgetChatEmbedKey(String path) {
-        if (!path.startsWith("/api/widget/") || !path.endsWith("/chat")) {
+        if (!path.startsWith("/api/widget/")) {
             return null;
         }
-        String middle = path.substring("/api/widget/".length(), path.length() - "/chat".length());
+        String suffix = null;
+        if (path.endsWith("/chat/stream")) {
+            suffix = "/chat/stream";
+        } else if (path.endsWith("/chat")) {
+            suffix = "/chat";
+        }
+        if (suffix == null) {
+            return null;
+        }
+        String middle = path.substring("/api/widget/".length(), path.length() - suffix.length());
         if (middle.isEmpty() || middle.contains("/")) {
             return null;
         }

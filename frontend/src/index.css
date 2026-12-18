@@ -209,3 +209,13 @@
 .scrollbar-slim::-webkit-scrollbar-thumb:hover {
   background-color: var(--color-slate-400);
 }
+
+/* Hide visual scrollbar on the dark navigation sidebar while preserving scroll */
+.scrollbar-dark {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-dark::-webkit-scrollbar {
+  display: none;
+}
