@@ -75,8 +75,11 @@ export function AccessLevelBadge({ accessLevel }: { accessLevel: DocumentAccessL
 
 const fileTypeTones: Record<string, Tone> = {
   PDF: 'danger',
+  DOCX: 'info',
   TXT: 'neutral',
   MD: 'sky',
+  CSV: 'success',
+  URL: 'warning',
 }
 
 export function FileTypeBadge({ fileType }: { fileType: string }) {

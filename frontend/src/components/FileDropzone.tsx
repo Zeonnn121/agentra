@@ -69,7 +69,7 @@ export function FileDropzone({
             {uploading ? 'Uploading and indexing…' : 'Drop a document here'}
           </p>
           <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-            PDF, TXT or MD · up to 10 MB per file
+            PDF, DOCX, TXT, MD or CSV · up to 10 MB per file
           </p>
         </div>
         <Button variant="secondary" size="sm" onClick={openPicker} disabled={disabled || uploading}>

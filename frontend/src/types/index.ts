@@ -8,7 +8,9 @@ export type DocumentAccessLevel = 'PUBLIC' | 'INTERNAL' | 'MANAGER' | 'ADMIN_ONL
 
 export type AgentAuthMode = 'PUBLIC' | 'EMPLOYEE_ONLY' | 'HYBRID'
 
-export type FileType = 'PDF' | 'TXT' | 'MD'
+export type FileType = 'PDF' | 'DOCX' | 'TXT' | 'MD' | 'CSV' | 'URL'
+
+export type DocumentSourceType = 'FILE' | 'URL'
 
 /** Profile kept in the browser after a successful sign-in. */
 export interface SessionUser {
@@ -183,9 +185,20 @@ export interface DocumentRecord {
   minClearanceLevel: number
   department: string | null
   ownerUserId: string | null
+  sourceType?: DocumentSourceType
+  sourceUrl?: string | null
   errorMessage: string | null
   createdAt: string
   updatedAt: string
+}
+
+/** POST /api/documents/url */
+export interface IngestUrlPayload {
+  url: string
+  title?: string
+  accessLevel?: DocumentAccessLevel
+  department?: string
+  ownerUserId?: string
 }
 
 /** Optional RBAC metadata for POST /api/documents/upload */

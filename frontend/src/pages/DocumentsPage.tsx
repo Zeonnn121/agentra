@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   AlertTriangle,
+  ExternalLink,
   FileText,
+  Globe,
   Info,
   Lock,
   Pencil,
@@ -40,6 +42,9 @@ export function DocumentsPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
+  const [ingestMode, setIngestMode] = useState<'file' | 'url'>('file')
+  const [sourceUrl, setSourceUrl] = useState('')
+  const [urlTitle, setUrlTitle] = useState('')
   const [uploadAccessLevel, setUploadAccessLevel] = useState<DocumentAccessLevel>('INTERNAL')
   const [uploadDepartment, setUploadDepartment] = useState(
     user?.role === 'MANAGER' ? (user.department ?? '') : '',
@@ -147,6 +152,43 @@ export function DocumentsPage() {
     }
   }
 
+  const handleIngestUrl = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!canUpload || uploading) return
+
+    const trimmedUrl = sourceUrl.trim()
+    if (!trimmedUrl) {
+      setUploadError('Enter a valid https:// URL to ingest.')
+      return
+    }
+
+    setUploadError(null)
+    setUploading(true)
+
+    try {
+      const created = await api.documents.ingestUrl({
+        url: trimmedUrl,
+        ...(urlTitle.trim() ? { title: urlTitle.trim() } : {}),
+        accessLevel: uploadAccessLevel,
+        department:
+          user?.role === 'MANAGER'
+            ? (user.department ?? undefined)
+            : uploadDepartment.trim() || undefined,
+        ownerUserId: isAdmin && uploadOwnerUserId ? uploadOwnerUserId : undefined,
+      })
+      setDocuments((current) => [created, ...current.filter((document) => document.id !== created.id)])
+      setSourceUrl('')
+      setUrlTitle('')
+      toast.success('Web page queued', `${created.fileName} is queued for scraping and indexing.`)
+    } catch (error) {
+      const message = describeApiError(error, 'The URL could not be ingested.')
+      setUploadError(message)
+      toast.error('URL ingestion failed', message)
+    } finally {
+      setUploading(false)
+    }
+  }
+
   const openEditAccess = (document: DocumentRecord) => {
     setEditingDoc(document)
     setEditAccessLevel(document.accessLevel ?? 'INTERNAL')
@@ -243,8 +285,40 @@ export function DocumentsPage() {
       {canUpload ? (
         <div className="space-y-4">
           <SectionCard
-            title="Upload settings"
-            description="Configure who can retrieve and view the next uploaded document."
+            title="Ingestion settings"
+            description="Configure who can retrieve and view the next uploaded file or web page."
+            actions={
+              <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIngestMode('file')
+                    setUploadError(null)
+                  }}
+                  className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+                    ingestMode === 'file'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  Upload file
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIngestMode('url')
+                    setUploadError(null)
+                  }}
+                  className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+                    ingestMode === 'url'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  Ingest Web URL
+                </button>
+              </div>
+            }
           >
             <div className="grid gap-4 sm:grid-cols-3">
               <FormField id="upload-access-level" label="Access level">
@@ -317,7 +391,51 @@ export function DocumentsPage() {
             </div>
           </SectionCard>
 
-          <FileDropzone disabled={uploading} uploading={uploading} onFile={(file) => void handleFile(file)} />
+          {ingestMode === 'file' ? (
+            <FileDropzone disabled={uploading} uploading={uploading} onFile={(file) => void handleFile(file)} />
+          ) : (
+            <SectionCard
+              title="Ingest web page"
+              description="Scrape clean text from a public documentation or knowledge base URL."
+            >
+              <form onSubmit={handleIngestUrl} className="grid gap-4 sm:grid-cols-[1.5fr_1fr_auto] sm:items-end" noValidate>
+                <FormField id="ingest-url" label="Web URL">
+                  <input
+                    id="ingest-url"
+                    type="url"
+                    className={inputClass}
+                    placeholder="https://docs.acme.example/handbook"
+                    value={sourceUrl}
+                    maxLength={2000}
+                    disabled={uploading}
+                    onChange={(event) => setSourceUrl(event.target.value)}
+                  />
+                </FormField>
+
+                <FormField id="ingest-url-title" label="Title (optional)">
+                  <input
+                    id="ingest-url-title"
+                    type="text"
+                    className={inputClass}
+                    placeholder="Employee Handbook"
+                    value={urlTitle}
+                    maxLength={200}
+                    disabled={uploading}
+                    onChange={(event) => setUrlTitle(event.target.value)}
+                  />
+                </FormField>
+
+                <Button
+                  type="submit"
+                  loading={uploading}
+                  disabled={!sourceUrl.trim()}
+                  icon={<Globe className="h-4 w-4" aria-hidden="true" />}
+                >
+                  Ingest URL
+                </Button>
+              </form>
+            </SectionCard>
+          )}
           {uploadError ? <ErrorNotice message={uploadError} /> : null}
         </div>
       ) : (
@@ -431,7 +549,7 @@ export function DocumentsPage() {
             title="No documents yet"
             description={
               canUpload
-                ? 'Upload a PDF, TXT or MD file (up to 10 MB). Ingestion usually finishes within a minute.'
+                ? 'Upload a PDF, DOCX, TXT, MD or CSV file (up to 10 MB), or ingest a Web URL.'
                 : 'Your company has not uploaded any accessible documents yet.'
             }
           />
@@ -470,7 +588,11 @@ export function DocumentsPage() {
                       <td className="px-5 py-4">
                         <div className="flex items-start gap-3">
                           <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
-                            <FileText className="h-4 w-4" aria-hidden="true" />
+                            {document.sourceType === 'URL' ? (
+                              <Globe className="h-4 w-4" aria-hidden="true" />
+                            ) : (
+                              <FileText className="h-4 w-4" aria-hidden="true" />
+                            )}
                           </span>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
@@ -482,9 +604,22 @@ export function DocumentsPage() {
                               </span>
                               <FileTypeBadge fileType={document.fileType} />
                             </div>
-                            <p className="mt-0.5 text-xs text-slate-500">
-                              {formatBytes(document.fileSize)} · uploaded {formatTimeAgo(document.createdAt)}
-                            </p>
+                            {document.sourceType === 'URL' && document.sourceUrl ? (
+                              <a
+                                href={document.sourceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-0.5 inline-flex max-w-[24rem] items-center gap-1 truncate text-xs text-indigo-600 hover:underline"
+                                title={document.sourceUrl}
+                              >
+                                <span className="truncate">{document.sourceUrl}</span>
+                                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              </a>
+                            ) : (
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                {formatBytes(document.fileSize)} · uploaded {formatTimeAgo(document.createdAt)}
+                              </p>
+                            )}
                             {document.status === 'FAILED' && document.errorMessage ? (
                               <p className="mt-2 flex max-w-xl items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-2 text-xs leading-relaxed text-rose-700">
                                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />

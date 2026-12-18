@@ -13,6 +13,7 @@ import type {
   CreateTeamMemberPayload,
   DocumentRecord,
   GoogleOAuthPayload,
+  IngestUrlPayload,
   LoginResponse,
   McpServerRecord,
   McpTestResult,
@@ -243,6 +244,8 @@ export const api = {
       if (options?.ownerUserId?.trim()) formData.append('ownerUserId', options.ownerUserId.trim())
       return request<DocumentRecord>('/api/documents/upload', { method: 'POST', formData })
     },
+    ingestUrl: (payload: IngestUrlPayload) =>
+      request<DocumentRecord>('/api/documents/url', { method: 'POST', body: payload }),
     updateAccess: (documentId: string, payload: UpdateDocumentAccessPayload) =>
       request<DocumentRecord>(`/api/documents/${documentId}/access`, {
         method: 'PATCH',
