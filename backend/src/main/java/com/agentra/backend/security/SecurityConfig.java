@@ -113,7 +113,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/companies/me").hasRole("COMPANY_ADMIN")
                         .requestMatchers("/api/ai-config/**").hasRole("COMPANY_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/documents/*/reprocess").hasRole("COMPANY_ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/documents", "/api/documents/upload").hasAnyRole("COMPANY_ADMIN", "MANAGER")
+                        .requestMatchers(HttpMethod.POST, "/api/documents", "/api/documents/upload", "/api/documents/url").hasAnyRole("COMPANY_ADMIN", "MANAGER")
                         .requestMatchers(HttpMethod.PATCH, "/api/documents/**").hasRole("COMPANY_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/documents/**").hasRole("COMPANY_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/documents/**").hasAnyRole("COMPANY_ADMIN", "MANAGER", "EMPLOYEE")

@@ -2,6 +2,7 @@ package com.agentra.backend.document.dto;
 
 import com.agentra.backend.document.entity.Document;
 import com.agentra.backend.document.entity.DocumentAccessLevel;
+import com.agentra.backend.document.entity.DocumentSourceType;
 import com.agentra.backend.document.entity.DocumentStatus;
 
 import java.time.OffsetDateTime;
@@ -21,6 +22,8 @@ public record DocumentResponse(
         int minClearanceLevel,
         String department,
         UUID ownerUserId,
+        DocumentSourceType sourceType,
+        String sourceUrl,
         String errorMessage,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt
@@ -40,6 +43,8 @@ public record DocumentResponse(
                 doc.getMinClearanceLevel(),
                 doc.getDepartment(),
                 doc.getOwnerUserId(),
+                doc.getSourceType(),
+                doc.getSourceUrl(),
                 doc.getErrorMessage(),
                 doc.getCreatedAt(),
                 doc.getUpdatedAt()

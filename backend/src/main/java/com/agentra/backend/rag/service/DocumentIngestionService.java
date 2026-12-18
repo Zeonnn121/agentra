@@ -2,6 +2,7 @@ package com.agentra.backend.rag.service;
 
 import com.agentra.backend.aiconfig.service.AiProviderConfigService;
 import com.agentra.backend.document.entity.Document;
+import com.agentra.backend.document.entity.DocumentSourceType;
 import com.agentra.backend.document.entity.DocumentStatus;
 import com.agentra.backend.document.repository.DocumentRepository;
 import com.agentra.backend.document.service.SupabaseStorageService;
@@ -63,11 +64,14 @@ public class DocumentIngestionService {
         }
 
         try {
-            // 1. Download file from private Supabase Storage bucket
-            byte[] fileBytes = storageService.downloadFile(document.getStoragePath());
-
-            // 2. Extract text page-by-page
-            List<ExtractedPage> pages = textExtractorService.extract(fileBytes, document.getFileType());
+            // 1 & 2. Extract text either by scraping URL or downloading file from Supabase Storage
+            List<ExtractedPage> pages;
+            if (document.getSourceType() == DocumentSourceType.URL) {
+                pages = textExtractorService.extractFromUrl(document.getSourceUrl());
+            } else {
+                byte[] fileBytes = storageService.downloadFile(document.getStoragePath());
+                pages = textExtractorService.extract(fileBytes, document.getFileType());
+            }
 
             // 3. Split into overlapping sentence-aware chunks
             List<TextChunk> chunks = chunkingService.chunkPages(documentId, pages);

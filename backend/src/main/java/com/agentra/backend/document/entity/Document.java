@@ -59,6 +59,13 @@ public class Document {
     @Column(name = "owner_user_id")
     private UUID ownerUserId;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source_type", nullable = false, length = 20)
+    private DocumentSourceType sourceType = DocumentSourceType.FILE;
+
+    @Column(name = "source_url", columnDefinition = "TEXT")
+    private String sourceUrl;
+
     @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;
 
@@ -173,6 +180,26 @@ public class Document {
 
     public void setOwnerUserId(UUID ownerUserId) {
         this.ownerUserId = ownerUserId;
+    }
+
+    public DocumentSourceType getSourceType() {
+        return sourceType;
+    }
+
+    public void setSourceType(DocumentSourceType sourceType) {
+        this.sourceType = sourceType != null ? sourceType : DocumentSourceType.FILE;
+    }
+
+    public String getSourceUrl() {
+        return sourceUrl;
+    }
+
+    public void setSourceUrl(String sourceUrl) {
+        this.sourceUrl = sourceUrl;
+    }
+
+    public void setFileName(String fileName) {
+        this.fileName = fileName;
     }
 
     public String getErrorMessage() {

@@ -68,9 +68,10 @@ public class DocumentChunkRepository {
         });
     }
     @Transactional(readOnly = true)
-    public List<RetrievedChunk> findSimilarChunks(
+    public List<RetrievedChunk> findHybridChunks(
             AgentExecutionContext context,
             float[] queryEmbedding,
+            String queryText,
             int topK,
             double similarityThreshold
     ) {
@@ -83,27 +84,77 @@ public class DocumentChunkRepository {
 
         String vectorLiteral = toPgVectorLiteral(queryEmbedding);
         boolean isAdmin = context.isAdmin();
+        int candidateLimit = Math.max(topK * 3, 20);
+        String safeQuery = queryText == null ? "" : queryText.trim();
 
         String sql = """
+                WITH eligible AS (
+                    SELECT
+                        c.id,
+                        c.document_id,
+                        d.file_name,
+                        c.chunk_index,
+                        COALESCE((c.metadata->>'pageNumber')::integer, 1) AS page_number,
+                        c.content,
+                        c.embedding,
+                        c.search_vector
+                    FROM document_chunks c
+                    INNER JOIN documents d
+                        ON d.id = c.document_id
+                       AND d.company_id = c.company_id
+                    WHERE c.company_id = ?
+                      AND d.status = 'COMPLETED'
+                      AND d.min_clearance_level <= ?
+                      AND (d.department IS NULL OR ? = TRUE OR LOWER(d.department) = LOWER(CAST(? AS VARCHAR)))
+                      AND (d.owner_user_id IS NULL OR ? = TRUE OR d.owner_user_id = CAST(? AS UUID))
+                ),
+                vector_candidates AS (
+                    SELECT
+                        e.id,
+                        e.document_id,
+                        e.file_name,
+                        e.chunk_index,
+                        e.page_number,
+                        e.content,
+                        1 - (e.embedding <=> CAST(? AS vector)) AS similarity,
+                        ROW_NUMBER() OVER (ORDER BY e.embedding <=> CAST(? AS vector) ASC) AS vec_rank
+                    FROM eligible e
+                    WHERE (1 - (e.embedding <=> CAST(? AS vector))) >= ?
+                    ORDER BY e.embedding <=> CAST(? AS vector) ASC
+                    LIMIT ?
+                ),
+                fts_query AS (
+                    SELECT websearch_to_tsquery('english', COALESCE(?, '')) AS q
+                ),
+                fts_candidates AS (
+                    SELECT
+                        e.id,
+                        e.document_id,
+                        e.file_name,
+                        e.chunk_index,
+                        e.page_number,
+                        e.content,
+                        1 - (e.embedding <=> CAST(? AS vector)) AS similarity,
+                        ROW_NUMBER() OVER (ORDER BY ts_rank_cd(e.search_vector, fq.q) DESC) AS fts_rank
+                    FROM eligible e
+                    CROSS JOIN fts_query fq
+                    WHERE fq.q <> ''::tsquery
+                      AND e.search_vector @@ fq.q
+                    ORDER BY ts_rank_cd(e.search_vector, fq.q) DESC
+                    LIMIT ?
+                )
                 SELECT
-                    c.id,
-                    c.document_id,
-                    d.file_name,
-                    c.chunk_index,
-                    COALESCE((c.metadata->>'pageNumber')::integer, 1) AS page_number,
-                    c.content,
-                    1 - (c.embedding <=> CAST(? AS vector)) AS similarity
-                FROM document_chunks c
-                INNER JOIN documents d
-                    ON d.id = c.document_id
-                   AND d.company_id = c.company_id
-                WHERE c.company_id = ?
-                  AND d.status = 'COMPLETED'
-                  AND d.min_clearance_level <= ?
-                  AND (d.department IS NULL OR ? = TRUE OR LOWER(d.department) = LOWER(CAST(? AS VARCHAR)))
-                  AND (d.owner_user_id IS NULL OR ? = TRUE OR d.owner_user_id = CAST(? AS UUID))
-                  AND (1 - (c.embedding <=> CAST(? AS vector))) >= ?
-                ORDER BY c.embedding <=> CAST(? AS vector) ASC
+                    COALESCE(v.id, f.id) AS id,
+                    COALESCE(v.document_id, f.document_id) AS document_id,
+                    COALESCE(v.file_name, f.file_name) AS file_name,
+                    COALESCE(v.chunk_index, f.chunk_index) AS chunk_index,
+                    COALESCE(v.page_number, f.page_number) AS page_number,
+                    COALESCE(v.content, f.content) AS content,
+                    COALESCE(v.similarity, f.similarity, 0.0) AS similarity,
+                    (COALESCE(1.0 / (60 + v.vec_rank), 0.0) + COALESCE(1.0 / (60 + f.fts_rank), 0.0)) AS rrf_score
+                FROM vector_candidates v
+                FULL OUTER JOIN fts_candidates f ON v.id = f.id
+                ORDER BY rrf_score DESC, similarity DESC
                 LIMIT ?
                 """;
 
@@ -118,7 +169,6 @@ public class DocumentChunkRepository {
                         rs.getString("content"),
                         rs.getDouble("similarity")
                 ),
-                vectorLiteral,
                 context.companyId(),
                 context.clearanceLevel(),
                 isAdmin,
@@ -126,10 +176,26 @@ public class DocumentChunkRepository {
                 isAdmin,
                 context.userId(),
                 vectorLiteral,
+                vectorLiteral,
+                vectorLiteral,
                 similarityThreshold,
                 vectorLiteral,
+                candidateLimit,
+                safeQuery,
+                vectorLiteral,
+                candidateLimit,
                 topK
         );
+    }
+
+    @Transactional(readOnly = true)
+    public List<RetrievedChunk> findSimilarChunks(
+            AgentExecutionContext context,
+            float[] queryEmbedding,
+            int topK,
+            double similarityThreshold
+    ) {
+        return findHybridChunks(context, queryEmbedding, "", topK, similarityThreshold);
     }
     public static String toPgVectorLiteral(float[] vector) {
         StringBuilder sb = new StringBuilder(vector.length * 10);

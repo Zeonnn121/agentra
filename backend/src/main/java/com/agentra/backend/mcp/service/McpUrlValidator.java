@@ -17,8 +17,16 @@ public class McpUrlValidator {
     }
 
     public String validateAndNormalize(String rawUrl) {
+        return validateExternalUrl(rawUrl, "MCP server URL", allowLocalhost);
+    }
+
+    public String validateWebUrl(String rawUrl) {
+        return validateExternalUrl(rawUrl, "URL", allowLocalhost);
+    }
+
+    private String validateExternalUrl(String rawUrl, String label, boolean permitLocalhost) {
         if (rawUrl == null || rawUrl.isBlank()) {
-            throw new IllegalArgumentException("MCP server URL is required.");
+            throw new IllegalArgumentException(label + " is required.");
         }
 
         String trimmed = rawUrl.trim();
@@ -26,21 +34,21 @@ public class McpUrlValidator {
         try {
             uri = URI.create(trimmed);
         } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("Invalid MCP server URL format.");
+            throw new IllegalArgumentException("Invalid " + label + " format.");
         }
 
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        if (!"https".equals(scheme) && !(allowLocalhost && "http".equals(scheme))) {
-            throw new IllegalArgumentException("MCP server URL must use https://.");
+        if (!"https".equals(scheme) && !(permitLocalhost && "http".equals(scheme))) {
+            throw new IllegalArgumentException(label + " must use https://.");
         }
 
         String host = uri.getHost();
         if (host == null || host.isBlank()) {
-            throw new IllegalArgumentException("MCP server URL must include a valid host.");
+            throw new IllegalArgumentException(label + " must include a valid host.");
         }
 
         boolean isLocalHostName = "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "::1".equals(host);
-        if (isLocalHostName && allowLocalhost) {
+        if (isLocalHostName && permitLocalhost) {
             return trimmed;
         }
 
@@ -52,13 +60,13 @@ public class McpUrlValidator {
                         || address.isLinkLocalAddress()
                         || address.isSiteLocalAddress()
                         || address.isMulticastAddress()) {
-                    throw new IllegalArgumentException("MCP server URL resolves to a restricted internal network address.");
+                    throw new IllegalArgumentException(label + " resolves to a restricted internal network address.");
                 }
             }
         } catch (IllegalArgumentException ex) {
             throw ex;
         } catch (Exception ex) {
-            throw new IllegalArgumentException("Could not resolve MCP server host: " + host);
+            throw new IllegalArgumentException("Could not resolve host: " + host);
         }
 
         return trimmed;

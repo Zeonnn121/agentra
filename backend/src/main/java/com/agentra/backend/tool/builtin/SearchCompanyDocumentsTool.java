@@ -35,7 +35,7 @@ public class SearchCompanyDocumentsTool implements AgentTool {
 
     @Override
     public String description() {
-        return "Searches the company's uploaded PDF and text knowledge base for policies, contacts, handbooks, and internal documentation.";
+        return "Searches the company's uploaded documents (PDF, DOCX, TXT, MD, CSV) and ingested web pages using hybrid semantic and keyword search.";
     }
 
     @Override

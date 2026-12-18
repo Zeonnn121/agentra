@@ -114,7 +114,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return rules;
         }
 
-        if ("/api/documents".equals(path) || "/api/documents/upload".equals(path)) {
+        if ("/api/documents".equals(path)
+                || "/api/documents/upload".equals(path)
+                || "/api/documents/url".equals(path)) {
             AuthenticatedUser user = currentAuthenticatedUser();
             if (user != null && user.companyId() != null) {
                 rules.add(new BucketRule("doc-upload:" + user.companyId(), properties.getDocumentUploadCompanyPerMinute()));

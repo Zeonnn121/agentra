@@ -57,9 +57,10 @@ public class RagRetrievalService {
 
         // Fetch slightly more candidates than topK so deduplication still leaves up to topK unique chunks
         int fetchLimit = Math.min(topK * 2, 20);
-        List<RetrievedChunk> rawMatches = chunkRepository.findSimilarChunks(
+        List<RetrievedChunk> rawMatches = chunkRepository.findHybridChunks(
                 context,
                 queryVector,
+                question,
                 fetchLimit,
                 similarityThreshold
         );

@@ -1,6 +1,7 @@
 package com.agentra.backend.document.controller;
 
 import com.agentra.backend.document.dto.DocumentResponse;
+import com.agentra.backend.document.dto.IngestUrlRequest;
 import com.agentra.backend.document.dto.UpdateDocumentAccessRequest;
 import com.agentra.backend.document.entity.DocumentAccessLevel;
 import com.agentra.backend.document.service.DocumentService;
@@ -49,6 +50,19 @@ public class DocumentController {
                 accessLevel,
                 department,
                 ownerUserId
+        );
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/url")
+    public ResponseEntity<DocumentResponse> ingestUrl(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @Valid @RequestBody IngestUrlRequest request
+    ) {
+        DocumentResponse response = documentService.ingestUrl(
+                currentUser.companyId(),
+                currentUser.userId(),
+                request
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
