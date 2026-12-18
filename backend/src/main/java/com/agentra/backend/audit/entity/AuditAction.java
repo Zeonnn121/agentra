@@ -1,0 +1,13 @@
+package com.agentra.backend.audit.entity;
+
+public enum AuditAction {
+    LOGIN_SUCCESS,
+    LOGIN_FAILED,
+    OAUTH_LOGIN_SUCCESS,
+    DOCUMENT_UPLOADED,
+    DOCUMENT_URL_INGESTED,
+    DOCUMENT_ACCESS_CHANGED,
+    DOCUMENT_DELETED,
+    USER_ROLE_CHANGED,
+    RATE_LIMIT_BLOCKED
+}
