@@ -9,6 +9,8 @@ import {
   Send,
   Sparkles,
   Square,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -22,10 +24,17 @@ import { EmptyState } from '../components/EmptyState'
 import { ErrorNotice } from '../components/FormField'
 import { InlineLoader, Spinner } from '../components/Spinner'
 import { SourceCitations } from '../components/SourceCitations'
-import type { AgentSummary, ChatSessionSummary, SourceCitation } from '../types'
+import type {
+  AgentSummary,
+  ChatSessionSummary,
+  MessageFeedbackState,
+  MessageFeedbackValue,
+  SourceCitation,
+} from '../types'
 
 interface ChatEntry {
   id: string
+  serverMessageId?: string
   role: 'user' | 'assistant'
   content: string
   grounded?: boolean
@@ -36,6 +45,8 @@ interface ChatEntry {
   failed?: boolean
   streaming?: boolean
   statusText?: string
+  feedback?: MessageFeedbackState
+  feedbackPending?: boolean
 }
 
 const EXAMPLE_PROMPTS = [
@@ -171,10 +182,12 @@ export function ChatPage() {
           const sources = item.sources ?? []
           return {
             id: item.id,
+            serverMessageId: isUser ? undefined : item.id,
             role: isUser ? 'user' : 'assistant',
             content: item.content,
             grounded: isUser ? undefined : sources.length > 0,
             sources: isUser ? undefined : sources,
+            feedback: isUser ? undefined : (item.feedback ?? null),
             timestamp: item.createdAt,
           }
         }),
@@ -292,12 +305,14 @@ export function ChatPage() {
               item.id === assistantMsgId
                 ? {
                     ...item,
+                    serverMessageId: payload.messageId ?? item.serverMessageId,
                     streaming: false,
                     statusText: undefined,
                     grounded: Boolean(payload.usedRag),
                     sources: payload.sources ?? [],
                     agentName: payload.agentName ?? item.agentName,
                     modelUsed: payload.modelName,
+                    feedback: null,
                     timestamp: payload.timestamp ?? new Date().toISOString(),
                   }
                 : item,
@@ -381,6 +396,43 @@ export function ChatPage() {
   const applyExamplePrompt = (prompt: string) => {
     setInput(prompt)
     inputRef.current?.focus()
+  }
+
+  const handleFeedback = async (entry: ChatEntry, vote: 'UP' | 'DOWN') => {
+    if (!entry.serverMessageId || entry.feedbackPending) return
+    const previous: MessageFeedbackState = entry.feedback ?? null
+    const nextValue: MessageFeedbackValue = previous === vote ? 'NONE' : vote
+    const optimistic: MessageFeedbackState = nextValue === 'NONE' ? null : nextValue
+
+    setMessages((current) =>
+      current.map((item) =>
+        item.id === entry.id
+          ? { ...item, feedback: optimistic, feedbackPending: true }
+          : item,
+      ),
+    )
+
+    try {
+      const response = await api.chat.submitFeedback(entry.serverMessageId, {
+        feedback: nextValue,
+      })
+      setMessages((current) =>
+        current.map((item) =>
+          item.id === entry.id
+            ? { ...item, feedback: response.feedback, feedbackPending: false }
+            : item,
+        ),
+      )
+    } catch (error) {
+      setMessages((current) =>
+        current.map((item) =>
+          item.id === entry.id
+            ? { ...item, feedback: previous, feedbackPending: false }
+            : item,
+        ),
+      )
+      toast.error('Feedback failed', describeApiError(error))
+    }
   }
 
   const placeholder =
@@ -671,6 +723,41 @@ export function ChatPage() {
                         ) : null}
 
                         <SourceCitations sources={message.sources ?? []} />
+
+                        {!message.streaming && message.serverMessageId ? (
+                          <div className="mt-2.5 flex items-center gap-1.5 border-t border-slate-100 pt-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleFeedback(message, 'UP')}
+                              disabled={message.feedbackPending}
+                              aria-label="Thumbs up"
+                              title="Helpful"
+                              aria-pressed={message.feedback === 'UP'}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition ${
+                                message.feedback === 'UP'
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                  : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700'
+                              } disabled:opacity-60`}
+                            >
+                              <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleFeedback(message, 'DOWN')}
+                              disabled={message.feedbackPending}
+                              aria-label="Thumbs down"
+                              title="Not helpful"
+                              aria-pressed={message.feedback === 'DOWN'}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition ${
+                                message.feedback === 'DOWN'
+                                  ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                  : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700'
+                              } disabled:opacity-60`}
+                            >
+                              <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        ) : null}
                       </div>
                     )}
                   </div>

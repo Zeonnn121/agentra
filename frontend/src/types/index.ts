@@ -245,12 +245,86 @@ export interface ChatSessionSummary {
 }
 
 /** GET /api/chat/sessions/{sessionId}/messages */
+export type MessageFeedbackValue = 'UP' | 'DOWN' | 'NONE'
+export type MessageFeedbackState = 'UP' | 'DOWN' | null
+
+export interface MessageFeedbackResponse {
+  messageId: string
+  feedback: MessageFeedbackState
+}
+
 export interface ChatMessageRecord {
   id: string
   role: 'USER' | 'ASSISTANT' | string
   content: string
   sources: SourceCitation[]
+  feedback?: MessageFeedbackState
+  feedbackComment?: string | null
+  totalTokens?: number | null
+  latencyMs?: number | null
   createdAt: string
+}
+
+/** GET /api/admin/analytics */
+export interface DailyVolumePoint {
+  date: string
+  messageCount: number
+  totalTokens: number
+}
+
+export interface TopCitedDocument {
+  documentId: string | null
+  fileName: string
+  citationCount: number
+}
+
+export interface AdminAnalyticsResponse {
+  days: number
+  totalSessions: number
+  totalMessages: number
+  totalPromptTokens: number
+  totalCompletionTokens: number
+  totalTokens: number
+  avgLatencyMs: number
+  thumbsUpCount: number
+  thumbsDownCount: number
+  thumbsUpRate: number | null
+  dailyVolume: DailyVolumePoint[]
+  topCitedDocuments: TopCitedDocument[]
+}
+
+export type AuditAction =
+  | 'LOGIN_SUCCESS'
+  | 'LOGIN_FAILED'
+  | 'OAUTH_LOGIN_SUCCESS'
+  | 'DOCUMENT_UPLOADED'
+  | 'DOCUMENT_URL_INGESTED'
+  | 'DOCUMENT_ACCESS_CHANGED'
+  | 'DOCUMENT_DELETED'
+  | 'USER_ROLE_CHANGED'
+  | 'RATE_LIMIT_BLOCKED'
+
+/** GET /api/admin/audit-logs */
+export interface AuditLogRecord {
+  id: string
+  companyId: string | null
+  actorUserId: string | null
+  actorEmail: string | null
+  actorRole: string | null
+  action: AuditAction | string
+  resourceType: string | null
+  resourceId: string | null
+  ipAddress: string | null
+  detailsJson: string | null
+  createdAt: string
+}
+
+export interface AuditLogPageResponse {
+  content: AuditLogRecord[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
 }
 
 /** GET /api/widget/{embedKey}/config */

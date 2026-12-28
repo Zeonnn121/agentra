@@ -2,7 +2,8 @@ package com.agentra.backend.chat.service;
 
 import com.agentra.backend.agent.entity.Agent;
 import com.agentra.backend.agent.repository.AgentRepository;
-import com.agentra.backend.aiconfig.dto.AiConfigResponse;
+import com.agentra.backend.aiconfig.dto.ResolvedAiConfig;
+import com.agentra.backend.aiconfig.entity.AiProvider;
 import com.agentra.backend.aiconfig.service.AiProviderConfigService;
 import com.agentra.backend.chat.dto.ChatMessageResponse;
 import com.agentra.backend.chat.dto.ChatRequest;
@@ -15,8 +16,12 @@ import com.agentra.backend.chat.entity.ChatSession;
 import com.agentra.backend.chat.model.AgentExecutionContext;
 import com.agentra.backend.chat.repository.ChatMessageRepository;
 import com.agentra.backend.chat.repository.ChatSessionRepository;
+import com.agentra.backend.chat.service.AnthropicClientService.AnthropicToolCall;
+import com.agentra.backend.chat.service.AnthropicClientService.AnthropicTurnResult;
 import com.agentra.backend.chat.service.GeminiClientService.GeminiFunctionCall;
 import com.agentra.backend.chat.service.GeminiClientService.GeminiTurnResult;
+import com.agentra.backend.chat.service.OpenAiCompatibleClientService.OpenAiToolCall;
+import com.agentra.backend.chat.service.OpenAiCompatibleClientService.OpenAiTurnResult;
 import com.agentra.backend.common.exception.ResourceNotFoundException;
 import com.agentra.backend.mcp.service.McpToolLoaderService;
 import com.agentra.backend.tool.AgentTool;
@@ -61,6 +66,8 @@ public class ChatService {
     private final AgentRepository agentRepository;
     private final AiProviderConfigService aiConfigService;
     private final GeminiClientService geminiClientService;
+    private final OpenAiCompatibleClientService openAiClientService;
+    private final AnthropicClientService anthropicClientService;
     private final ToolRegistry toolRegistry;
     private final McpToolLoaderService mcpToolLoaderService;
     private final ChatSessionRepository chatSessionRepository;
@@ -73,6 +80,8 @@ public class ChatService {
             AgentRepository agentRepository,
             AiProviderConfigService aiConfigService,
             GeminiClientService geminiClientService,
+            OpenAiCompatibleClientService openAiClientService,
+            AnthropicClientService anthropicClientService,
             ToolRegistry toolRegistry,
             McpToolLoaderService mcpToolLoaderService,
             ChatSessionRepository chatSessionRepository,
@@ -82,6 +91,8 @@ public class ChatService {
         this.agentRepository = agentRepository;
         this.aiConfigService = aiConfigService;
         this.geminiClientService = geminiClientService;
+        this.openAiClientService = openAiClientService;
+        this.anthropicClientService = anthropicClientService;
         this.toolRegistry = toolRegistry;
         this.mcpToolLoaderService = mcpToolLoaderService;
         this.chatSessionRepository = chatSessionRepository;
@@ -99,6 +110,13 @@ public class ChatService {
     public ChatResponse chat(AgentExecutionContext context, ChatRequest request) {
         PreparedChat setup = prepareChat(context, request);
         Map<String, SourceCitation> collectedCitations = new LinkedHashMap<>();
+
+        if (setup.provider() == AiProvider.ANTHROPIC) {
+            return runAnthropicSync(context, setup, collectedCitations);
+        }
+        if (setup.provider() != AiProvider.GEMINI) {
+            return runOpenAiSync(context, setup, collectedCitations);
+        }
 
         for (int turn = 0; turn < MAX_TOOL_TURNS; turn++) {
             GeminiTurnResult turnResult = geminiClientService.generateWithTools(
@@ -162,6 +180,138 @@ public class ChatService {
         );
     }
 
+    private ChatResponse runOpenAiSync(
+            AgentExecutionContext context,
+            PreparedChat setup,
+            Map<String, SourceCitation> collectedCitations
+    ) {
+        List<Map<String, Object>> messages = new ArrayList<>(setup.providerMessages());
+        List<Map<String, Object>> openAiTools = toolRegistry.toOpenAiTools(List.copyOf(setup.toolsByName().values()));
+
+        for (int turn = 0; turn < MAX_TOOL_TURNS; turn++) {
+            OpenAiTurnResult turnResult = openAiClientService.generateWithTools(
+                    setup.baseUrl(),
+                    setup.decryptedApiKey(),
+                    setup.modelName(),
+                    setup.systemPrompt(),
+                    messages,
+                    openAiTools
+            );
+
+            if (!turnResult.hasToolCalls()) {
+                List<SourceCitation> sources = List.copyOf(collectedCitations.values());
+                String finalReply = turnResult.text().isEmpty()
+                        ? "I could not generate a response for that request."
+                        : turnResult.text();
+                return persistAndBuildResponse(
+                        context,
+                        setup.agent(),
+                        setup.existingSession(),
+                        setup.visitorToken(),
+                        setup.userQuestion(),
+                        finalReply,
+                        sources,
+                        setup.modelName()
+                );
+            }
+
+            messages.add(turnResult.assistantMessage());
+            for (OpenAiToolCall call : turnResult.toolCalls()) {
+                ToolExecutionResult executionResult = executeToolSafely(
+                        new GeminiFunctionCall(call.name(), call.args()),
+                        setup.toolsByName(),
+                        context
+                );
+                mergeCitations(collectedCitations, executionResult.citations());
+                messages.add(Map.of(
+                        "role", "tool",
+                        "tool_call_id", call.id(),
+                        "content", toJsonSafe(executionResult.payload())
+                ));
+            }
+        }
+
+        List<SourceCitation> sources = List.copyOf(collectedCitations.values());
+        String fallbackReply = "I reached the maximum number of tool calls while processing your request. Please try narrowing down your question.";
+        return persistAndBuildResponse(
+                context,
+                setup.agent(),
+                setup.existingSession(),
+                setup.visitorToken(),
+                setup.userQuestion(),
+                fallbackReply,
+                sources,
+                setup.modelName()
+        );
+    }
+
+    private ChatResponse runAnthropicSync(
+            AgentExecutionContext context,
+            PreparedChat setup,
+            Map<String, SourceCitation> collectedCitations
+    ) {
+        List<Map<String, Object>> messages = new ArrayList<>(setup.providerMessages());
+        List<Map<String, Object>> anthropicTools = toolRegistry.toAnthropicTools(List.copyOf(setup.toolsByName().values()));
+
+        for (int turn = 0; turn < MAX_TOOL_TURNS; turn++) {
+            AnthropicTurnResult turnResult = anthropicClientService.generateWithTools(
+                    setup.baseUrl(),
+                    setup.decryptedApiKey(),
+                    setup.modelName(),
+                    setup.systemPrompt(),
+                    messages,
+                    anthropicTools
+            );
+
+            if (!turnResult.hasToolCalls()) {
+                List<SourceCitation> sources = List.copyOf(collectedCitations.values());
+                String finalReply = turnResult.text().isEmpty()
+                        ? "I could not generate a response for that request."
+                        : turnResult.text();
+                return persistAndBuildResponse(
+                        context,
+                        setup.agent(),
+                        setup.existingSession(),
+                        setup.visitorToken(),
+                        setup.userQuestion(),
+                        finalReply,
+                        sources,
+                        setup.modelName()
+                );
+            }
+
+            messages.add(turnResult.assistantMessage());
+            List<Map<String, Object>> toolResults = new ArrayList<>();
+            for (AnthropicToolCall call : turnResult.toolCalls()) {
+                ToolExecutionResult executionResult = executeToolSafely(
+                        new GeminiFunctionCall(call.name(), call.input()),
+                        setup.toolsByName(),
+                        context
+                );
+                mergeCitations(collectedCitations, executionResult.citations());
+                toolResults.add(Map.of(
+                        "type", "tool_result",
+                        "tool_use_id", call.id(),
+                        "content", toJsonSafe(executionResult.payload())
+                ));
+            }
+            messages.add(Map.of("role", "user", "content", toolResults));
+        }
+
+        List<SourceCitation> sources = List.copyOf(collectedCitations.values());
+        String fallbackReply = "I reached the maximum number of tool calls while processing your request. Please try narrowing down your question.";
+        return persistAndBuildResponse(
+                context,
+                setup.agent(),
+                setup.existingSession(),
+                setup.visitorToken(),
+                setup.userQuestion(),
+                fallbackReply,
+                sources,
+                setup.modelName()
+        );
+    }
+
     public SseEmitter streamChat(AgentExecutionContext context, ChatRequest request) {
         PreparedChat setup = prepareChat(context, request);
 
@@ -188,6 +338,15 @@ public class ChatService {
         Map<String, SourceCitation> collectedCitations = new LinkedHashMap<>();
 
         try {
+            if (setup.provider() == AiProvider.ANTHROPIC) {
+                runAnthropicStreamingLoop(emitter, closed, context, setup, collectedCitations);
+                return;
+            }
+            if (setup.provider() != AiProvider.GEMINI) {
+                runOpenAiStreamingLoop(emitter, closed, context, setup, collectedCitations);
+                return;
+            }
+
             for (int turn = 0; turn < MAX_TOOL_TURNS; turn++) {
                 if (closed.get()) {
                     return;
@@ -284,6 +443,184 @@ public class ChatService {
         }
     }
 
+    private void runOpenAiStreamingLoop(
+            SseEmitter emitter,
+            AtomicBoolean closed,
+            AgentExecutionContext context,
+            PreparedChat setup,
+            Map<String, SourceCitation> collectedCitations
+    ) {
+        List<Map<String, Object>> messages = new ArrayList<>(setup.providerMessages());
+        List<Map<String, Object>> openAiTools = toolRegistry.toOpenAiTools(List.copyOf(setup.toolsByName().values()));
+
+        for (int turn = 0; turn < MAX_TOOL_TURNS; turn++) {
+            if (closed.get()) {
+                return;
+            }
+            OpenAiTurnResult turnResult = openAiClientService.streamWithTools(
+                    setup.baseUrl(),
+                    setup.decryptedApiKey(),
+                    setup.modelName(),
+                    setup.systemPrompt(),
+                    messages,
+                    openAiTools,
+                    delta -> sendSseEvent(emitter, closed, "token", Map.of("text", delta))
+            );
+            if (closed.get()) {
+                return;
+            }
+            if (!turnResult.hasToolCalls()) {
+                List<SourceCitation> sources = List.copyOf(collectedCitations.values());
+                String finalReply = turnResult.text().isEmpty()
+                        ? "I could not generate a response for that request."
+                        : turnResult.text();
+                if (turnResult.text().isEmpty()) {
+                    sendSseEvent(emitter, closed, "token", Map.of("text", finalReply));
+                }
+                ChatResponse saved = persistAndBuildResponse(
+                        context,
+                        setup.agent(),
+                        setup.existingSession(),
+                        setup.visitorToken(),
+                        setup.userQuestion(),
+                        finalReply,
+                        sources,
+                        setup.modelName()
+                );
+                emitDoneAndComplete(emitter, closed, saved);
+                return;
+            }
+
+            messages.add(turnResult.assistantMessage());
+            for (OpenAiToolCall call : turnResult.toolCalls()) {
+                if (closed.get()) {
+                    return;
+                }
+                sendSseEvent(emitter, closed, "status", Map.of("message", statusMessageForTool(call.name())));
+                ToolExecutionResult executionResult = executeToolSafely(
+                        new GeminiFunctionCall(call.name(), call.args()),
+                        setup.toolsByName(),
+                        context
+                );
+                mergeCitations(collectedCitations, executionResult.citations());
+                messages.add(Map.of(
+                        "role", "tool",
+                        "tool_call_id", call.id(),
+                        "content", toJsonSafe(executionResult.payload())
+                ));
+            }
+        }
+
+        List<SourceCitation> sources = List.copyOf(collectedCitations.values());
+        String fallbackReply = "I reached the maximum number of tool calls while processing your request. Please try narrowing down your question.";
+        sendSseEvent(emitter, closed, "token", Map.of("text", fallbackReply));
+        ChatResponse saved = persistAndBuildResponse(
+                context,
+                setup.agent(),
+                setup.existingSession(),
+                setup.visitorToken(),
+                setup.userQuestion(),
+                fallbackReply,
+                sources,
+                setup.modelName()
+        );
+        emitDoneAndComplete(emitter, closed, saved);
+    }
+
+    private void runAnthropicStreamingLoop(
+            SseEmitter emitter,
+            AtomicBoolean closed,
+            AgentExecutionContext context,
+            PreparedChat setup,
+            Map<String, SourceCitation> collectedCitations
+    ) {
+        List<Map<String, Object>> messages = new ArrayList<>(setup.providerMessages());
+        List<Map<String, Object>> anthropicTools = toolRegistry.toAnthropicTools(List.copyOf(setup.toolsByName().values()));
+
+        for (int turn = 0; turn < MAX_TOOL_TURNS; turn++) {
+            if (closed.get()) {
+                return;
+            }
+            AnthropicTurnResult turnResult = anthropicClientService.streamWithTools(
+                    setup.baseUrl(),
+                    setup.decryptedApiKey(),
+                    setup.modelName(),
+                    setup.systemPrompt(),
+                    messages,
+                    anthropicTools,
+                    delta -> sendSseEvent(emitter, closed, "token", Map.of("text", delta))
+            );
+            if (closed.get()) {
+                return;
+            }
+            if (!turnResult.hasToolCalls()) {
+                List<SourceCitation> sources = List.copyOf(collectedCitations.values());
+                String finalReply = turnResult.text().isEmpty()
+                        ? "I could not generate a response for that request."
+                        : turnResult.text();
+                if (turnResult.text().isEmpty()) {
+                    sendSseEvent(emitter, closed, "token", Map.of("text", finalReply));
+                }
+                ChatResponse saved = persistAndBuildResponse(
+                        context,
+                        setup.agent(),
+                        setup.existingSession(),
+                        setup.visitorToken(),
+                        setup.userQuestion(),
+                        finalReply,
+                        sources,
+                        setup.modelName()
+                );
+                emitDoneAndComplete(emitter, closed, saved);
+                return;
+            }
+
+            messages.add(turnResult.assistantMessage());
+            List<Map<String, Object>> toolResults = new ArrayList<>();
+            for (AnthropicToolCall call : turnResult.toolCalls()) {
+                if (closed.get()) {
+                    return;
+                }
+                sendSseEvent(emitter, closed, "status", Map.of("message", statusMessageForTool(call.name())));
+                ToolExecutionResult executionResult = executeToolSafely(
+                        new GeminiFunctionCall(call.name(), call.input()),
+                        setup.toolsByName(),
+                        context
+                );
+                mergeCitations(collectedCitations, executionResult.citations());
+                toolResults.add(Map.of(
+                        "type", "tool_result",
+                        "tool_use_id", call.id(),
+                        "content", toJsonSafe(executionResult.payload())
+                ));
+            }
+            messages.add(Map.of("role", "user", "content", toolResults));
+        }
+
+        List<SourceCitation> sources = List.copyOf(collectedCitations.values());
+        String fallbackReply = "I reached the maximum number of tool calls while processing your request. Please try narrowing down your question.";
+        sendSseEvent(emitter, closed, "token", Map.of("text", fallbackReply));
+        ChatResponse saved = persistAndBuildResponse(
+                context,
+                setup.agent(),
+                setup.existingSession(),
+                setup.visitorToken(),
+                setup.userQuestion(),
+                fallbackReply,
+                sources,
+                setup.modelName()
+        );
+        emitDoneAndComplete(emitter, closed, saved);
+    }
+
+    private String toJsonSafe(Object value) {
+        try {
+            return jsonMapper.writeValueAsString(value);
+        } catch (Exception ex) {
+            return "{}";
+        }
+    }
+
     private void emitDoneAndComplete(SseEmitter emitter, AtomicBoolean closed, ChatResponse saved) {
         Map<String, Object> donePayload = new LinkedHashMap<>();
         donePayload.put("sessionId", saved.sessionId());
@@ -346,8 +683,8 @@ public class ChatService {
             );
         }
 
-        AiConfigResponse config = aiConfigService.getGeminiConfig(companyId);
-        String decryptedApiKey = aiConfigService.getDecryptedGeminiApiKey(companyId);
+        ResolvedAiConfig runtimeConfig = aiConfigService.getActiveRuntimeConfig(companyId);
+        String decryptedApiKey = runtimeConfig.apiKey();
         String userQuestion = request.message().trim();
         String visitorToken = normalizeVisitorToken(request.visitorToken());
 
@@ -376,21 +713,32 @@ public class ChatService {
         String systemPrompt = buildSystemPrompt(agent.getSystemPrompt(), context);
 
         List<Map<String, Object>> contents = new ArrayList<>();
+        List<Map<String, Object>> providerMessages = new ArrayList<>();
         for (ChatMessage msg : historyMessages) {
             String geminiRole = msg.getRole() == ChatMessageRole.ASSISTANT ? "model" : "user";
             contents.add(Map.of(
                     "role", geminiRole,
                     "parts", List.of(Map.of("text", msg.getContent()))
             ));
+            providerMessages.add(Map.of(
+                    "role", msg.getRole() == ChatMessageRole.ASSISTANT ? "assistant" : "user",
+                    "content", msg.getContent()
+            ));
         }
         contents.add(Map.of(
                 "role", "user",
                 "parts", List.of(Map.of("text", userQuestion))
         ));
+        providerMessages.add(Map.of(
+                "role", "user",
+                "content", userQuestion
+        ));
 
         return new PreparedChat(
                 agent,
-                config.modelName(),
+                runtimeConfig.provider(),
+                runtimeConfig.baseUrl(),
+                runtimeConfig.modelName(),
                 decryptedApiKey,
                 userQuestion,
                 visitorToken,
@@ -398,12 +746,15 @@ public class ChatService {
                 toolsByName,
                 functionDeclarations,
                 systemPrompt,
-                contents
+                contents,
+                providerMessages
         );
     }
 
     private record PreparedChat(
             Agent agent,
+            AiProvider provider,
+            String baseUrl,
             String modelName,
             String decryptedApiKey,
             String userQuestion,
@@ -412,7 +763,8 @@ public class ChatService {
             Map<String, AgentTool> toolsByName,
             List<Map<String, Object>> functionDeclarations,
             String systemPrompt,
-            List<Map<String, Object>> contents
+            List<Map<String, Object>> contents,
+            List<Map<String, Object>> providerMessages
     ) {
     }
 

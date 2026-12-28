@@ -1,8 +1,10 @@
 import { clearSession, getToken } from './session'
 import type {
+  AdminAnalyticsResponse,
   AgentSummary,
   AiConfig,
   ApiErrorPayload,
+  AuditLogPageResponse,
   AuthenticatedUser,
   ChatMessageRecord,
   ChatResponse,
@@ -17,6 +19,8 @@ import type {
   LoginResponse,
   McpServerRecord,
   McpTestResult,
+  MessageFeedbackResponse,
+  MessageFeedbackValue,
   RegisterAdminPayload,
   RegisterCompanyResponse,
   RegisteredUser,
@@ -161,6 +165,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 }
 
 export interface ChatStreamDoneEvent {
+  messageId?: string
   sessionId?: string
   companyId?: string
   agentId?: string
@@ -168,6 +173,10 @@ export interface ChatStreamDoneEvent {
   modelName?: string
   usedRag?: boolean
   sources?: SourceCitation[]
+  promptTokens?: number
+  completionTokens?: number
+  totalTokens?: number
+  latencyMs?: number
   timestamp?: string
 }
 
@@ -435,6 +444,34 @@ export const api = {
     deleteSession: (sessionId: string) =>
       request<void>(`/api/chat/sessions/${sessionId}`, { method: 'DELETE' }),
     clearSessions: () => request<void>('/api/chat/sessions', { method: 'DELETE' }),
+    submitFeedback: (
+      messageId: string,
+      payload: { feedback: MessageFeedbackValue; comment?: string },
+    ) =>
+      request<MessageFeedbackResponse>(`/api/chat/messages/${messageId}/feedback`, {
+        method: 'POST',
+        body: payload,
+      }),
+  },
+
+  admin: {
+    analytics: (days = 30, signal?: AbortSignal) =>
+      request<AdminAnalyticsResponse>(`/api/admin/analytics?days=${encodeURIComponent(days)}`, {
+        signal,
+      }),
+    auditLogs: (
+      params?: { action?: string; page?: number; size?: number },
+      signal?: AbortSignal,
+    ) => {
+      const search = new URLSearchParams()
+      if (params?.action) search.set('action', params.action)
+      if (params?.page !== undefined) search.set('page', String(params.page))
+      if (params?.size !== undefined) search.set('size', String(params.size))
+      const qs = search.toString()
+      return request<AuditLogPageResponse>(`/api/admin/audit-logs${qs ? `?${qs}` : ''}`, {
+        signal,
+      })
+    },
   },
 
   widget: {

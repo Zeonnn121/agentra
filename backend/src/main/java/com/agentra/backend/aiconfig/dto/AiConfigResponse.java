@@ -11,6 +11,8 @@ public record AiConfigResponse(
         UUID companyId,
         AiProvider provider,
         String modelName,
+        String baseUrl,
+        boolean isActive,
         boolean apiKeyConfigured,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt
@@ -21,6 +23,8 @@ public record AiConfigResponse(
                 config.getCompanyId(),
                 config.getProvider(),
                 config.getModelName(),
+                config.getBaseUrl(),
+                config.isActive(),
                 config.getEncryptedApiKey() != null && !config.getEncryptedApiKey().isBlank(),
                 config.getCreatedAt(),
                 config.getUpdatedAt()

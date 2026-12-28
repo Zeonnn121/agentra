@@ -56,4 +56,38 @@ public class ToolRegistry {
                 })
                 .toList();
     }
+
+    public List<Map<String, Object>> toOpenAiTools(List<AgentTool> tools) {
+        return tools.stream()
+                .map(tool -> {
+                    Map<String, Object> fn = new LinkedHashMap<>();
+                    fn.put("name", tool.name());
+                    fn.put("description", tool.description());
+                    Map<String, Object> schema = tool.parametersSchema();
+                    if (schema != null && !schema.isEmpty()) {
+                        fn.put("parameters", schema);
+                    } else {
+                        fn.put("parameters", Map.of("type", "object", "properties", Map.of()));
+                    }
+                    return Map.<String, Object>of("type", "function", "function", fn);
+                })
+                .toList();
+    }
+
+    public List<Map<String, Object>> toAnthropicTools(List<AgentTool> tools) {
+        return tools.stream()
+                .map(tool -> {
+                    Map<String, Object> declaration = new LinkedHashMap<>();
+                    declaration.put("name", tool.name());
+                    declaration.put("description", tool.description());
+                    Map<String, Object> schema = tool.parametersSchema();
+                    if (schema != null && !schema.isEmpty()) {
+                        declaration.put("input_schema", schema);
+                    } else {
+                        declaration.put("input_schema", Map.of("type", "object", "properties", Map.of()));
+                    }
+                    return declaration;
+                })
+                .toList();
+    }
 }

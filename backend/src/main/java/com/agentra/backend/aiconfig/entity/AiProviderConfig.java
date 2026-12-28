@@ -37,6 +37,12 @@ public class AiProviderConfig {
     @Column(name = "model_name", nullable = false)
     private String modelName;
 
+    @Column(name = "base_url", columnDefinition = "TEXT")
+    private String baseUrl;
+
+    @Column(name = "is_active", nullable = false)
+    private boolean active = true;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -47,10 +53,23 @@ public class AiProviderConfig {
     }
 
     public AiProviderConfig(UUID companyId, AiProvider provider, String encryptedApiKey, String modelName) {
+        this(companyId, provider, encryptedApiKey, modelName, null, true);
+    }
+
+    public AiProviderConfig(
+            UUID companyId,
+            AiProvider provider,
+            String encryptedApiKey,
+            String modelName,
+            String baseUrl,
+            boolean active
+    ) {
         this.companyId = companyId;
         this.provider = provider;
         this.encryptedApiKey = encryptedApiKey;
         this.modelName = modelName;
+        this.baseUrl = baseUrl;
+        this.active = active;
     }
 
     @PrePersist
@@ -91,6 +110,22 @@ public class AiProviderConfig {
 
     public void setModelName(String modelName) {
         this.modelName = modelName;
+    }
+
+    public String getBaseUrl() {
+        return baseUrl;
+    }
+
+    public void setBaseUrl(String baseUrl) {
+        this.baseUrl = baseUrl;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 
     public OffsetDateTime getCreatedAt() {

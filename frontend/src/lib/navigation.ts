@@ -1,4 +1,4 @@
-import { Bot, Building2, FileText, KeyRound, MessageSquare, Plug, Users } from 'lucide-react'
+import { BarChart3, Bot, Building2, FileText, KeyRound, MessageSquare, Plug, Users } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Role } from '../types'
 
@@ -58,6 +58,13 @@ const COMPANY: NavItem = {
   icon: Building2,
 }
 
+const ANALYTICS_AUDIT: NavItem = {
+  to: '/analytics',
+  label: 'Analytics & Audit',
+  description: 'Usage metrics and security log',
+  icon: BarChart3,
+}
+
 const COMPANIES: NavItem = {
   to: '/admin/companies',
   label: 'Companies',
@@ -67,7 +74,9 @@ const COMPANIES: NavItem = {
 
 export function navItemsFor(role: Role): NavItem[] {
   if (role === 'SUPER_ADMIN') return [COMPANIES]
-  if (role === 'COMPANY_ADMIN') return [CHAT, DOCUMENTS, TEAM, AGENT, AI_CONFIG, MCP_SERVERS, COMPANY]
+  if (role === 'COMPANY_ADMIN') {
+    return [CHAT, DOCUMENTS, ANALYTICS_AUDIT, TEAM, AGENT, AI_CONFIG, MCP_SERVERS, COMPANY]
+  }
   return [CHAT, DOCUMENTS]
 }
 
