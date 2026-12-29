@@ -261,6 +261,9 @@ public class DocumentService {
         }
 
         document.setStatus(DocumentStatus.UPLOADED);
+        document.setRetryCount(0);
+        document.setProcessingStartedAt(null);
+        document.setLockedBy(null);
         document.setErrorMessage(null);
         Document saved = documentRepository.save(document);
 

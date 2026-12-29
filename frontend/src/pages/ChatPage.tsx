@@ -7,7 +7,6 @@ import {
   PanelLeft,
   RefreshCw,
   Send,
-  Sparkles,
   Square,
   ThumbsDown,
   ThumbsUp,
@@ -16,7 +15,8 @@ import {
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { api, ApiError, describeApiError } from '../lib/api'
-import { formatTimeAgo, initials } from '../lib/format'
+import { formatTimeAgo, initials, pluralize } from '../lib/format'
+import { BrandMark } from '../components/BrandMark'
 import { Button } from '../components/Button'
 import { Badge, GroundedBadge } from '../components/Badge'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -445,17 +445,17 @@ export function ChatPage() {
           : 'Ask a question about your company documents…'
 
   return (
-    <div className="flex h-[calc(100dvh-7rem)] min-h-[32rem] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className="surface-card flex h-[calc(100dvh-7rem)] min-h-[32rem] overflow-hidden rounded-2xl">
       {sidebarOpen ? (
-        <aside className="flex w-64 shrink-0 flex-col border-r border-slate-100 bg-slate-50/70 sm:w-72">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-3">
+        <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-surface-muted/45 sm:w-72">
+          <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-3">
             <Button
               variant="secondary"
               size="sm"
               className="flex-1 justify-start"
               onClick={startNewChat}
               disabled={sending}
-              icon={<MessageSquarePlus className="h-4 w-4 text-indigo-600" aria-hidden="true" />}
+              icon={<MessageSquarePlus className="h-4 w-4 text-accent" aria-hidden="true" />}
             >
               New chat
             </Button>
@@ -465,7 +465,7 @@ export function ChatPage() {
                 size="sm"
                 onClick={() => setConfirmClearAll(true)}
                 disabled={sending || clearingAll}
-                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                className="px-2 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
                 title="Clear all chat history"
                 aria-label="Clear all chat history"
                 icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
@@ -477,15 +477,15 @@ export function ChatPage() {
 
           <div className="scrollbar-slim min-h-0 flex-1 overflow-y-auto p-2">
             {loadingSessions ? (
-              <div className="flex items-center justify-center py-8 text-xs text-slate-400">
-                <Spinner className="mr-2 h-3.5 w-3.5" /> Loading history…
+              <div className="flex items-center justify-center py-8 text-xs text-ink-muted">
+                <Spinner className="mr-2 h-3.5 w-3.5 text-accent" /> Loading history…
               </div>
             ) : sessionsError ? (
               <div className="p-2">
                 <ErrorNotice message={sessionsError} onRetry={() => void loadSessions()} />
               </div>
             ) : sessions.length === 0 ? (
-              <p className="px-3 py-6 text-center text-xs leading-relaxed text-slate-400">
+              <p className="px-3 py-6 text-center text-xs leading-relaxed text-ink-muted">
                 No saved conversations yet. Start a chat to save multi-turn history.
               </p>
             ) : (
@@ -500,16 +500,16 @@ export function ChatPage() {
                         type="button"
                         onClick={() => void selectSession(session)}
                         disabled={sending || isDeleting}
-                        className={`flex min-w-0 flex-1 flex-col rounded-xl px-3 py-2 pr-8 text-left transition ${
+                        className={`pressable flex min-w-0 flex-1 flex-col rounded-xl px-3 py-2 pr-8 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
                           isActive
-                            ? 'bg-indigo-50 text-indigo-900 ring-1 ring-indigo-200/80'
-                            : 'text-slate-700 hover:bg-white hover:shadow-xs'
+                            ? 'bg-accent-soft text-accent-ink ring-1 ring-inset ring-accent-border'
+                            : 'text-ink-secondary hover:bg-surface hover:text-ink'
                         }`}
                       >
-                        <span className="truncate text-xs font-medium" title={session.title}>
+                        <span className="truncate text-[13px] font-medium" title={session.title}>
                           {session.title}
                         </span>
-                        <span className="mt-0.5 text-[11px] text-slate-400">
+                        <span className="mt-0.5 font-mono text-[10px] tabular-nums text-ink-muted">
                           {formatTimeAgo(session.updatedAt)}
                         </span>
                       </button>
@@ -520,7 +520,7 @@ export function ChatPage() {
                         disabled={isDeleting || sending}
                         aria-label={`Delete conversation ${session.title}`}
                         title="Delete conversation"
-                        className="absolute right-1.5 rounded-lg p-1.5 text-slate-400 opacity-0 transition hover:bg-rose-50 hover:text-rose-600 focus:opacity-100 group-hover:opacity-100 disabled:opacity-40"
+                        className="pressable absolute right-1.5 rounded-lg p-1.5 text-ink-muted opacity-75 hover:bg-rose-50 hover:text-rose-600 focus:opacity-100 disabled:opacity-40 lg:opacity-0 lg:group-hover:opacity-100"
                       >
                         {isDeleting ? (
                           <Spinner className="h-3.5 w-3.5" />
@@ -538,10 +538,11 @@ export function ChatPage() {
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
+        <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
           <Button
             variant="ghost"
             size="sm"
+            className="px-2"
             onClick={() => setSidebarOpen((open) => !open)}
             aria-label={sidebarOpen ? 'Hide conversation history' : 'Show conversation history'}
             title={sidebarOpen ? 'Hide history' : 'Show history'}
@@ -550,33 +551,35 @@ export function ChatPage() {
             <span className="sr-only">Toggle history</span>
           </Button>
 
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
-            <Bot className="h-5 w-5" aria-hidden="true" />
-          </span>
+          <BrandMark size="sm" />
 
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-slate-900">
+            <p className="truncate text-sm font-semibold text-ink">
               {agentState === 'ready' && agent ? agent.name : 'Company Agent'}
             </p>
-            <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
+            <div className="mt-0.5 flex items-center gap-2 text-xs text-ink-secondary">
               {agentState === 'ready' && agent ? (
                 <>
                   <span
-                    className={`inline-flex h-1.5 w-1.5 rounded-full ${
-                      agent.isActive ? 'bg-emerald-500' : 'bg-slate-400'
+                    className={`inline-flex h-1.5 w-1.5 shrink-0 rounded-full ${
+                      agent.isActive ? 'bg-emerald-500' : 'bg-[#94A3B8]'
                     }`}
                     aria-hidden="true"
                   />
                   <span>{agent.isActive ? 'Active' : 'Inactive'}</span>
-                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span className="text-line-strong" aria-hidden="true">·</span>
                 </>
               ) : null}
-              <span>Grounded in your company documents</span>
+              <span className="truncate">Grounded in your company documents</span>
             </div>
           </div>
 
           {messages.length > 0 ? (
-            <Badge tone="neutral">{messages.filter((message) => message.role === 'user').length} questions</Badge>
+            <Badge tone="info">
+              <span className="tabular-nums">
+                {pluralize(messages.filter((message) => message.role === 'user').length, 'question')}
+              </span>
+            </Badge>
           ) : null}
 
           <Button
@@ -629,25 +632,23 @@ export function ChatPage() {
 
           {agentState === 'ready' && !loadingMessages && messages.length === 0 ? (
           <div className="mx-auto flex max-w-xl flex-col items-center py-8 text-center">
-            <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-              <Sparkles className="h-6 w-6" aria-hidden="true" />
-            </span>
-            <h2 className="text-base font-semibold text-slate-900">
+            <BrandMark size="lg" />
+            <h2 className="mt-5 text-xl font-bold tracking-[-0.02em] text-ink">
               Hi {user?.name.split(' ')[0] ?? 'there'}, ask {agent?.name ?? 'your agent'} anything
             </h2>
-            <p className="mt-1 max-w-md text-sm leading-relaxed text-slate-500">
-              Answers are generated only from documents your company has uploaded, with citations
-              for every source used.
+            <p className="mt-1.5 max-w-md text-sm leading-relaxed text-ink-secondary">
+              Answers are generated from documents your company has indexed and connected MCP
+              tools, with citations for every source used.
             </p>
 
-            <div className="mt-6 grid w-full gap-2">
+            <div className="mt-6 grid w-full gap-2.5">
               {EXAMPLE_PROMPTS.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
                   onClick={() => applyExamplePrompt(prompt)}
                   disabled={!agent?.isActive}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm text-slate-600 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50/40 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="pressable rounded-xl border border-line bg-surface px-4 py-3 text-left text-sm text-ink-secondary shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-accent-border hover:bg-accent-soft/50 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {prompt}
                 </button>
@@ -661,60 +662,62 @@ export function ChatPage() {
             {messages.map((message) =>
               message.role === 'user' ? (
                 <div key={message.id} className="flex justify-end gap-3">
-                  <div className="max-w-[min(85%,44rem)] rounded-2xl rounded-br-md bg-indigo-600 px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
-                    <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                  <div className="max-w-[min(85%,44rem)] rounded-2xl rounded-br-md bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] px-4 py-2.5 text-sm leading-relaxed text-white shadow-[0_2px_10px_-2px_rgba(37,99,235,0.38)]">
+                    <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
                   </div>
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-600">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-muted font-mono text-[11px] font-semibold text-ink-secondary ring-1 ring-inset ring-line">
                     {initials(user?.name ?? 'You')}
                   </span>
                 </div>
               ) : (
                 <div key={message.id} className="flex justify-start gap-3">
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#EFF6FF] to-[#F0FDFA] text-accent ring-1 ring-inset ring-accent-border/70">
                     <Bot className="h-4 w-4" aria-hidden="true" />
                   </span>
 
                   <div className="min-w-0 max-w-[min(88%,46rem)] flex-1">
                     <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-medium text-slate-500">
+                      <span className="text-xs font-semibold text-ink">
                         {message.agentName ?? agent?.name ?? 'Agent'}
                       </span>
                       {message.grounded !== undefined ? (
                         <GroundedBadge grounded={message.grounded} />
                       ) : null}
                       {message.modelUsed ? (
-                        <span className="font-mono text-[11px] text-slate-400">{message.modelUsed}</span>
+                        <span className="font-mono text-[11px] text-ink-muted">{message.modelUsed}</span>
                       ) : null}
                       {message.timestamp ? (
-                        <span className="text-[11px] text-slate-400">{formatTimeAgo(message.timestamp)}</span>
+                        <span className="font-mono text-[11px] tabular-nums text-ink-muted">
+                          {formatTimeAgo(message.timestamp)}
+                        </span>
                       ) : null}
                     </div>
 
                     {message.failed ? (
-                      <div className="flex items-start gap-2 rounded-2xl rounded-tl-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm leading-relaxed text-rose-700">
+                      <div className="flex items-start gap-2 rounded-2xl rounded-tl-md border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-sm leading-relaxed text-[#9F1239]">
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                        <p>{message.content}</p>
+                        <p className="min-w-0 [overflow-wrap:anywhere]">{message.content}</p>
                       </div>
                     ) : (
-                      <div className="rounded-2xl rounded-tl-md border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                      <div className="rounded-2xl rounded-tl-md border border-line bg-surface px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                         {message.streaming && message.statusText ? (
-                          <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-indigo-50/70 px-2.5 py-1 text-xs font-medium text-indigo-700">
-                            <Spinner className="h-3 w-3" />
+                          <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-teal-border bg-teal-soft px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#0F766E]">
+                            <Spinner className="h-3 w-3 text-[#0D9488]" />
                             <span>{message.statusText}</span>
                           </div>
                         ) : null}
 
                         {message.content ? (
-                          <div className="markdown-body">
+                          <div className={`markdown-body ${message.streaming ? 'streaming-caret' : ''}`}>
                             <ReactMarkdown>{message.content}</ReactMarkdown>
                           </div>
                         ) : message.streaming && !message.statusText ? (
                           <div className="flex items-center gap-1.5 py-1">
                             <span className="sr-only">The agent is writing a reply</span>
-                            {[0, 150, 300].map((delay) => (
+                            {[0, 160, 320].map((delay) => (
                               <span
                                 key={delay}
-                                className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400"
+                                className="typing-dot h-1.5 w-1.5 rounded-full bg-accent/70"
                                 style={{ animationDelay: `${delay}ms` }}
                                 aria-hidden="true"
                               />
@@ -725,7 +728,7 @@ export function ChatPage() {
                         <SourceCitations sources={message.sources ?? []} />
 
                         {!message.streaming && message.serverMessageId ? (
-                          <div className="mt-2.5 flex items-center gap-1.5 border-t border-slate-100 pt-2">
+                          <div className="mt-2.5 flex items-center gap-1.5 border-t border-line pt-2">
                             <button
                               type="button"
                               onClick={() => void handleFeedback(message, 'UP')}
@@ -733,11 +736,11 @@ export function ChatPage() {
                               aria-label="Thumbs up"
                               title="Helpful"
                               aria-pressed={message.feedback === 'UP'}
-                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition ${
+                              className={`pressable inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium disabled:opacity-60 ${
                                 message.feedback === 'UP'
-                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                  : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700'
-                              } disabled:opacity-60`}
+                                  ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]'
+                                  : 'border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
+                              }`}
                             >
                               <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -748,11 +751,11 @@ export function ChatPage() {
                               aria-label="Thumbs down"
                               title="Not helpful"
                               aria-pressed={message.feedback === 'DOWN'}
-                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition ${
+                              className={`pressable inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium disabled:opacity-60 ${
                                 message.feedback === 'DOWN'
-                                  ? 'border-rose-200 bg-rose-50 text-rose-700'
-                                  : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700'
-                              } disabled:opacity-60`}
+                                  ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]'
+                                  : 'border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
+                              }`}
                             >
                               <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -770,9 +773,9 @@ export function ChatPage() {
         ) : null}
       </div>
 
-      <div className="border-t border-slate-100 bg-white px-4 py-3 sm:px-5">
+      <div className="border-t border-line bg-surface px-4 py-3 sm:px-5">
         <form onSubmit={submitMessage} className="flex items-end gap-2">
-          <div className="flex flex-1 items-end rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 transition focus-within:border-indigo-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-indigo-500/10">
+          <div className="flex flex-1 items-end rounded-xl border border-line bg-surface-muted/50 px-3 py-1.5 transition-[border-color,box-shadow,background-color] duration-150 focus-within:border-accent focus-within:bg-surface focus-within:ring-3 focus-within:ring-accent/15">
             <label htmlFor="chat-input" className="sr-only">
               Message the agent
             </label>
@@ -785,7 +788,7 @@ export function ChatPage() {
               onKeyDown={handleKeyDown}
               disabled={!canChat}
               placeholder={placeholder}
-              className="max-h-40 min-h-[1.75rem] w-full resize-none bg-transparent py-1 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed"
+              className="max-h-40 min-h-[1.75rem] w-full resize-none bg-transparent py-1 text-sm leading-relaxed text-ink placeholder:text-ink-muted focus:outline-none disabled:cursor-not-allowed"
             />
           </div>
 
@@ -794,7 +797,7 @@ export function ChatPage() {
               type="button"
               variant="secondary"
               onClick={abortActiveStream}
-              className="h-11 rounded-2xl px-3.5 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+              className="h-10 rounded-xl px-3.5 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
               aria-label="Stop streaming"
               icon={<Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />}
             >
@@ -804,7 +807,7 @@ export function ChatPage() {
             <Button
               type="submit"
               disabled={!canChat || input.trim().length === 0}
-              className="h-11 w-11 rounded-2xl px-0"
+              className="h-10 w-10 rounded-xl px-0"
               aria-label="Send message"
               icon={<Send className="h-4 w-4" aria-hidden="true" />}
             >
@@ -813,7 +816,7 @@ export function ChatPage() {
           )}
         </form>
 
-        <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[11px] text-slate-400">
+        <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[11px] text-ink-muted">
           {sending ? (
             <>
               <Spinner className="h-3 w-3" /> Retrieving chunks and generating an answer…

@@ -1,8 +1,8 @@
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
-import { Sparkles } from 'lucide-react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
 import { AppShell } from './components/AppShell'
+import { BrandMark } from './components/BrandMark'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { RoleGuard } from './components/RoleGuard'
 import { homePathFor } from './lib/navigation'
@@ -27,20 +27,18 @@ function HomeRedirect() {
 
 function NotFoundPage() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-5 bg-slate-100 px-4 text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg">
-        <Sparkles className="h-6 w-6" aria-hidden="true" />
-      </span>
+    <div className="flex min-h-screen flex-col items-center justify-center gap-5 bg-canvas px-4 text-center">
+      <BrandMark size="lg" />
       <div>
-        <p className="text-sm font-semibold uppercase tracking-wide text-slate-400">404</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Page not found</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-accent">404</p>
+        <h1 className="mt-1.5 text-2xl font-bold tracking-[-0.025em] text-ink">Page not found</h1>
+        <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-ink-secondary">
           The page you are looking for does not exist or you no longer have access to it.
         </p>
       </div>
       <Link
         to="/"
-        className="inline-flex h-10 items-center rounded-xl bg-indigo-600 px-4 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-500"
+        className="pressable btn-cobalt inline-flex h-10 items-center rounded-lg px-4 text-sm font-medium text-white"
       >
         Back to workspace
       </Link>

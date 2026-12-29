@@ -16,6 +16,8 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -55,13 +57,16 @@ public class DocumentIngestionService {
 
     @Async("ragIngestionExecutor")
     public void ingestDocumentAsync(UUID companyId, UUID documentId) {
-        log.info("Starting async RAG ingestion for companyId={}, documentId={}", companyId, documentId);
-
-        Document document = markAsProcessing(companyId, documentId);
+        String workerId = buildWorkerId();
+        Document document = claimForProcessing(companyId, documentId, workerId);
         if (document == null) {
-            log.warn("Document not found for ingestion: companyId={}, documentId={}", companyId, documentId);
+            log.info("Skipping duplicate or ineligible RAG ingestion for companyId={}, documentId={}",
+                    companyId, documentId);
             return;
         }
+
+        log.info("Starting async RAG ingestion for companyId={}, documentId={}, workerId={}",
+                companyId, documentId, workerId);
 
         try {
             // 1 & 2. Extract text either by scraping URL or downloading file from Supabase Storage
@@ -84,48 +89,71 @@ public class DocumentIngestionService {
             List<String> chunkTexts = chunks.stream().map(TextChunk::content).toList();
             List<float[]> embeddings = embeddingClient.embedDocuments(decryptedApiKey, chunkTexts);
 
-            // 5. Atomically replace chunks and mark COMPLETED
-            transactionTemplate.executeWithoutResult(status -> {
+            // 5. Atomically replace chunks and mark COMPLETED only if this worker still owns the lease
+            boolean completed = Boolean.TRUE.equals(transactionTemplate.execute(status -> {
+                Document current = documentRepository.findByIdAndCompanyId(documentId, companyId)
+                        .orElseThrow(() -> new IllegalStateException("Document was deleted during ingestion."));
+
+                if (current.getStatus() != DocumentStatus.PROCESSING
+                        || (current.getLockedBy() != null && !workerId.equals(current.getLockedBy()))) {
+                    log.warn("Aborting stale worker completion for documentId={}, expected workerId={}, actual lockedBy={}",
+                            documentId, workerId, current.getLockedBy());
+                    return false;
+                }
+
                 chunkRepository.deleteByCompanyIdAndDocumentId(companyId, documentId);
                 chunkRepository.batchInsert(companyId, documentId, document.getFileName(), chunks, embeddings);
 
-                Document current = documentRepository.findByIdAndCompanyId(documentId, companyId)
-                        .orElseThrow(() -> new IllegalStateException("Document was deleted during ingestion."));
                 current.setStatus(DocumentStatus.COMPLETED);
+                current.setProcessingStartedAt(null);
+                current.setLockedBy(null);
                 current.setErrorMessage(null);
                 documentRepository.save(current);
-            });
+                return true;
+            }));
 
-            log.info("Completed RAG ingestion for documentId={} ({} pages, {} chunks)",
-                    documentId, pages.size(), chunks.size());
+            if (completed) {
+                log.info("Completed RAG ingestion for documentId={} ({} pages, {} chunks)",
+                        documentId, pages.size(), chunks.size());
+            }
 
         } catch (Exception ex) {
             String errorMsg = buildSafeErrorMessage(ex);
             log.error("RAG ingestion failed for companyId={}, documentId={}: {}", companyId, documentId, errorMsg);
-            markAsFailed(companyId, documentId, errorMsg);
+            markAsFailed(companyId, documentId, workerId, errorMsg);
         }
     }
 
-    private Document markAsProcessing(UUID companyId, UUID documentId) {
+    private Document claimForProcessing(UUID companyId, UUID documentId, String workerId) {
         return transactionTemplate.execute(status -> {
-            Document doc = documentRepository.findByIdAndCompanyId(documentId, companyId).orElse(null);
-            if (doc == null) {
+            OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+            int claimed = documentRepository.claimForProcessing(documentId, companyId, workerId, now);
+            if (claimed == 0) {
                 return null;
             }
-            doc.setStatus(DocumentStatus.PROCESSING);
-            doc.setErrorMessage(null);
-            return documentRepository.save(doc);
+            return documentRepository.findByIdAndCompanyId(documentId, companyId).orElse(null);
         });
     }
 
-    private void markAsFailed(UUID companyId, UUID documentId, String errorMessage) {
+    private void markAsFailed(UUID companyId, UUID documentId, String workerId, String errorMessage) {
         transactionTemplate.executeWithoutResult(status ->
                 documentRepository.findByIdAndCompanyId(documentId, companyId).ifPresent(doc -> {
+                    if (doc.getStatus() != DocumentStatus.PROCESSING
+                            || (doc.getLockedBy() != null && !workerId.equals(doc.getLockedBy()))) {
+                        return;
+                    }
                     doc.setStatus(DocumentStatus.FAILED);
+                    doc.setProcessingStartedAt(null);
+                    doc.setLockedBy(null);
                     doc.setErrorMessage(errorMessage);
                     documentRepository.save(doc);
                 })
         );
+    }
+
+    private String buildWorkerId() {
+        String id = Thread.currentThread().getName() + "-" + UUID.randomUUID();
+        return id.length() > 120 ? id.substring(0, 120) : id;
     }
 
     private String buildSafeErrorMessage(Exception ex) {

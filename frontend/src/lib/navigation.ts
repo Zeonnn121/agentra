@@ -1,4 +1,14 @@
-import { BarChart3, Bot, Building2, FileText, KeyRound, MessageSquare, Plug, Users } from 'lucide-react'
+import {
+  BarChart3,
+  Bot,
+  Building2,
+  FileText,
+  KeyRound,
+  LayoutDashboard,
+  MessageSquare,
+  Plug,
+  Users,
+} from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Role } from '../types'
 
@@ -9,60 +19,60 @@ export interface NavItem {
   icon: ComponentType<{ className?: string }>
 }
 
+const DASHBOARD: NavItem = {
+  to: '/company',
+  label: 'Dashboard',
+  description: 'Workspace health, usage and activity',
+  icon: LayoutDashboard,
+}
+
 const CHAT: NavItem = {
   to: '/chat',
-  label: 'Chat',
-  description: 'Ask your company agent',
+  label: 'AI Chat',
+  description: 'Ask your grounded company agent',
   icon: MessageSquare,
 }
 
 const DOCUMENTS: NavItem = {
   to: '/documents',
-  label: 'Documents',
-  description: 'Knowledge base and ingestion status',
+  label: 'Knowledge Base',
+  description: 'Documents, URLs and RBAC access',
   icon: FileText,
-}
-
-const TEAM: NavItem = {
-  to: '/team',
-  label: 'Team',
-  description: 'Members, roles and access',
-  icon: Users,
-}
-
-const AGENT: NavItem = {
-  to: '/agent',
-  label: 'Agent Settings',
-  description: 'Name, system prompt and availability',
-  icon: Bot,
-}
-
-const AI_CONFIG: NavItem = {
-  to: '/ai-config',
-  label: 'AI Config (BYOK)',
-  description: 'Gemini API key and model',
-  icon: KeyRound,
-}
-
-const MCP_SERVERS: NavItem = {
-  to: '/mcp-servers',
-  label: 'MCP Servers',
-  description: 'External tool integrations',
-  icon: Plug,
-}
-
-const COMPANY: NavItem = {
-  to: '/company',
-  label: 'Company Overview',
-  description: 'Workspace details and usage',
-  icon: Building2,
 }
 
 const ANALYTICS_AUDIT: NavItem = {
   to: '/analytics',
   label: 'Analytics & Audit',
-  description: 'Usage metrics and security log',
+  description: 'Usage metrics and security events',
   icon: BarChart3,
+}
+
+const TEAM: NavItem = {
+  to: '/team',
+  label: 'Team',
+  description: 'Members, roles and departments',
+  icon: Users,
+}
+
+const AGENT: NavItem = {
+  to: '/agent',
+  label: 'Agent & Widget',
+  description: 'Prompts, embed key and web widget',
+  icon: Bot,
+}
+
+const AI_CONFIG: NavItem = {
+  to: '/ai-config',
+  label: 'AI Providers',
+  description: 'BYOK models and encrypted keys',
+  icon: KeyRound,
+}
+
+const MCP_SERVERS: NavItem = {
+  to: '/mcp-servers',
+  label: 'MCP Integrations',
+  description: 'External servers and live tools',
+  icon: Plug,
 }
 
 const COMPANIES: NavItem = {
@@ -75,11 +85,13 @@ const COMPANIES: NavItem = {
 export function navItemsFor(role: Role): NavItem[] {
   if (role === 'SUPER_ADMIN') return [COMPANIES]
   if (role === 'COMPANY_ADMIN') {
-    return [CHAT, DOCUMENTS, ANALYTICS_AUDIT, TEAM, AGENT, AI_CONFIG, MCP_SERVERS, COMPANY]
+    return [DASHBOARD, CHAT, DOCUMENTS, ANALYTICS_AUDIT, TEAM, AI_CONFIG, MCP_SERVERS, AGENT]
   }
   return [CHAT, DOCUMENTS]
 }
 
 export function homePathFor(role: Role): string {
-  return role === 'SUPER_ADMIN' ? COMPANIES.to : CHAT.to
+  if (role === 'SUPER_ADMIN') return COMPANIES.to
+  if (role === 'COMPANY_ADMIN') return DASHBOARD.to
+  return CHAT.to
 }

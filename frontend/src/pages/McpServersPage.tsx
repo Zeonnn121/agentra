@@ -351,7 +351,7 @@ export function McpServersPage() {
             </FormField>
 
             {editingServer?.hasAuthHeader ? (
-              <label className="flex items-center gap-2 text-xs text-slate-600">
+              <label className="flex items-center gap-2 text-xs text-ink-secondary">
                 <input
                   type="checkbox"
                   checked={clearAuthHeader}
@@ -360,40 +360,40 @@ export function McpServersPage() {
                     setClearAuthHeader(event.target.checked)
                     if (event.target.checked) setAuthHeader('')
                   }}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="h-4 w-4 rounded border-line-strong accent-accent focus:ring-accent/40"
                 />
                 Remove the saved authorization header
               </label>
             ) : null}
 
             <div className="grid gap-3 pt-1 sm:grid-cols-2">
-              <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+              <label className="flex items-start gap-3 rounded-xl border border-line bg-surface-muted/50 p-3 text-xs">
                 <input
                   type="checkbox"
                   checked={isActive}
                   disabled={saving}
                   onChange={(event) => setIsActive(event.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="mt-0.5 h-4 w-4 rounded border-line-strong accent-accent focus:ring-accent/40"
                 />
                 <span>
-                  <span className="block font-medium text-slate-900">Active</span>
-                  <span className="mt-0.5 block text-slate-500">
+                  <span className="block font-medium text-ink">Active</span>
+                  <span className="mt-0.5 block text-ink-secondary">
                     Allow the company assistant to discover and invoke tools from this server.
                   </span>
                 </span>
               </label>
 
-              <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+              <label className="flex items-start gap-3 rounded-xl border border-line bg-surface-muted/50 p-3 text-xs">
                 <input
                   type="checkbox"
                   checked={allowInPublicWidget}
                   disabled={saving}
                   onChange={(event) => setAllowInPublicWidget(event.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="mt-0.5 h-4 w-4 rounded border-line-strong accent-accent focus:ring-accent/40"
                 />
                 <span>
-                  <span className="block font-medium text-slate-900">Allow in public widget</span>
-                  <span className="mt-0.5 block text-slate-500">
+                  <span className="block font-medium text-ink">Allow in public widget</span>
+                  <span className="mt-0.5 block text-ink-secondary">
                     Enable anonymous website visitors to invoke these tools (leave off for internal tools).
                   </span>
                 </span>
@@ -442,7 +442,7 @@ export function McpServersPage() {
             }
           />
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-line">
             {servers.map((server) => {
               const isTesting = testingId === server.id
               const isToggling = togglingId === server.id
@@ -453,7 +453,7 @@ export function McpServersPage() {
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-slate-900">{server.name}</span>
+                        <span className="text-sm font-semibold text-ink">{server.name}</span>
                         <Badge tone={server.isActive ? 'success' : 'neutral'}>
                           {server.isActive ? 'Active' : 'Inactive'}
                         </Badge>
@@ -472,13 +472,13 @@ export function McpServersPage() {
                       </div>
 
                       <p
-                        className="truncate font-mono text-xs text-slate-500"
+                        className="truncate font-mono text-xs text-ink-secondary"
                         title={server.serverUrl}
                       >
                         {server.serverUrl}
                       </p>
 
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] text-ink-muted">
                         Updated {formatDateTime(server.updatedAt)}
                       </p>
                     </div>
@@ -580,10 +580,10 @@ export function McpServersPage() {
         )}
       </SectionCard>
 
-      <div className="flex items-start gap-2 text-xs leading-relaxed text-slate-400">
+      <div className="flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <p>
-          MCP tools are prefixed with <code className="font-mono text-slate-500">mcp_</code> when
+          MCP tools are prefixed with <code className="font-mono text-ink-secondary">mcp_</code> when
           exposed to the agent. Only enable &ldquo;Allow in public widget&rdquo; for tools that are
           safe for unauthenticated visitors.
         </p>

@@ -42,10 +42,10 @@ export function FileDropzone({
         if (disabled || uploading) return
         pickFile(event.dataTransfer.files)
       }}
-      className={`rounded-2xl border-2 border-dashed p-5 transition ${
+      className={`rounded-xl border-2 border-dashed p-5 transition-[border-color,background-color] duration-150 ${
         dragActive
-          ? 'border-indigo-400 bg-indigo-50/70'
-          : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'
+          ? 'border-accent bg-accent-soft'
+          : 'border-line-strong/80 bg-surface-muted/40 hover:border-accent/50 hover:bg-accent-soft/30'
       } ${disabled ? 'opacity-60' : ''}`}
     >
       <input
@@ -60,16 +60,16 @@ export function FileDropzone({
         }}
       />
 
-      <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-left">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-indigo-600 shadow-sm ring-1 ring-slate-200">
+      <div className="flex flex-col items-center gap-3.5 text-center sm:flex-row sm:text-left">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#EFF6FF] to-[#F0FDFA] text-accent ring-1 ring-inset ring-accent-border/70">
           {uploading ? <Spinner className="h-5 w-5" /> : <UploadCloud className="h-5 w-5" aria-hidden="true" />}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-slate-900">
-            {uploading ? 'Uploading and indexing…' : 'Drop a document here'}
+          <p className="text-sm font-semibold text-ink">
+            {uploading ? 'Uploading and indexing document…' : 'Drop files to add to your knowledge base'}
           </p>
-          <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-            PDF, DOCX, TXT, MD or CSV · up to 10 MB per file
+          <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
+            PDF · DOCX · TXT · MD · CSV &nbsp;·&nbsp; up to 10 MB per file
           </p>
         </div>
         <Button variant="secondary" size="sm" onClick={openPicker} disabled={disabled || uploading}>

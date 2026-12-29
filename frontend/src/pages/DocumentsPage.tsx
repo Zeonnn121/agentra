@@ -288,17 +288,17 @@ export function DocumentsPage() {
             title="Ingestion settings"
             description="Configure who can retrieve and view the next uploaded file or web page."
             actions={
-              <div className="inline-flex rounded-xl bg-slate-100 p-1">
+              <div className="inline-flex rounded-xl bg-surface-muted p-1">
                 <button
                   type="button"
                   onClick={() => {
                     setIngestMode('file')
                     setUploadError(null)
                   }}
-                  className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+                  className={`pressable rounded-lg px-3 py-1 text-xs font-medium ${
                     ingestMode === 'file'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-700'
+                      ? 'bg-white text-ink shadow-xs'
+                      : 'text-ink-secondary hover:text-ink'
                   }`}
                 >
                   Upload file
@@ -309,10 +309,10 @@ export function DocumentsPage() {
                     setIngestMode('url')
                     setUploadError(null)
                   }}
-                  className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+                  className={`pressable rounded-lg px-3 py-1 text-xs font-medium ${
                     ingestMode === 'url'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-700'
+                      ? 'bg-white text-ink shadow-xs'
+                      : 'text-ink-secondary hover:text-ink'
                   }`}
                 >
                   Ingest Web URL
@@ -439,8 +439,8 @@ export function DocumentsPage() {
           {uploadError ? <ErrorNotice message={uploadError} /> : null}
         </div>
       ) : (
-        <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 shadow-sm">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+        <div className="flex items-start gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink-secondary shadow-xs">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
           <p className="leading-relaxed">
             Read-only access. Only documents matching your clearance level and department are shown.
           </p>
@@ -532,15 +532,15 @@ export function DocumentsPage() {
       ) : null}
 
       {pendingCount > 0 ? (
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          <Spinner className="h-3.5 w-3.5 text-indigo-500" />
+        <div className="flex items-center gap-2 text-xs text-ink-secondary">
+          <Spinner className="h-3.5 w-3.5 text-accent" />
           <span>Auto-refreshing every 3 seconds while documents are ingesting.</span>
         </div>
       ) : null}
 
       {loadError ? <ErrorNotice message={loadError} onRetry={() => void loadDocuments()} /> : null}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="surface-card overflow-hidden rounded-2xl">
         {loading ? (
           <InlineLoader label="Loading documents…" />
         ) : documents.length === 0 ? (
@@ -555,9 +555,9 @@ export function DocumentsPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-sm">
-              <thead className="bg-slate-50/80">
-                <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <table className="min-w-full divide-y divide-line text-sm">
+              <thead className="bg-surface-muted/60">
+                <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-ink-secondary">
                   <th scope="col" className="px-5 py-3">
                     Document
                   </th>
@@ -578,16 +578,16 @@ export function DocumentsPage() {
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-line">
                 {documents.map((document) => {
                   const busy = busyDocumentId === document.id
                   const canReprocess = document.status !== 'PROCESSING' && !busy
 
                   return (
-                    <tr key={document.id} className="align-top transition hover:bg-slate-50/60">
+                    <tr key={document.id} className="align-top transition-colors duration-100 hover:bg-surface-muted/50">
                       <td className="px-5 py-4">
                         <div className="flex items-start gap-3">
-                          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
+                          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-ink-secondary">
                             {document.sourceType === 'URL' ? (
                               <Globe className="h-4 w-4" aria-hidden="true" />
                             ) : (
@@ -597,7 +597,7 @@ export function DocumentsPage() {
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <span
-                                className="max-w-[22rem] truncate font-medium text-slate-900"
+                                className="max-w-[22rem] truncate font-medium text-ink"
                                 title={document.fileName}
                               >
                                 {document.fileName}
@@ -609,14 +609,14 @@ export function DocumentsPage() {
                                 href={document.sourceUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="mt-0.5 inline-flex max-w-[24rem] items-center gap-1 truncate text-xs text-indigo-600 hover:underline"
+                                className="mt-0.5 inline-flex max-w-[24rem] items-center gap-1 truncate text-xs text-accent hover:underline"
                                 title={document.sourceUrl}
                               >
                                 <span className="truncate">{document.sourceUrl}</span>
                                 <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                               </a>
                             ) : (
-                              <p className="mt-0.5 text-xs text-slate-500">
+                              <p className="mt-0.5 text-xs text-ink-secondary">
                                 {formatBytes(document.fileSize)} · uploaded {formatTimeAgo(document.createdAt)}
                               </p>
                             )}
@@ -633,11 +633,11 @@ export function DocumentsPage() {
                       <td className="px-5 py-4">
                         <div className="flex flex-col items-start gap-1">
                           <AccessLevelBadge accessLevel={document.accessLevel ?? 'INTERNAL'} />
-                          <span className="text-xs text-slate-500">
+                          <span className="text-xs text-ink-secondary">
                             {document.department ? document.department : 'All departments'}
                           </span>
                           {document.ownerUserId ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-indigo-600">
+                            <span className="inline-flex items-center gap-1 text-[11px] text-accent">
                               <Lock className="h-3 w-3" aria-hidden="true" />
                               Personal doc
                             </span>
@@ -654,7 +654,7 @@ export function DocumentsPage() {
                         </div>
                       </td>
 
-                      <td className="whitespace-nowrap px-5 py-4 text-xs text-slate-500">
+                      <td className="whitespace-nowrap px-5 py-4 text-xs text-ink-secondary">
                         {formatDateTime(document.createdAt)}
                       </td>
 
@@ -711,7 +711,7 @@ export function DocumentsPage() {
         )}
       </div>
 
-      <div className="flex items-start gap-2 text-xs leading-relaxed text-slate-400">
+      <div className="flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <p>
           Deleting a document removes the original file from storage and cascades to its vector

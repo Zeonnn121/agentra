@@ -71,7 +71,7 @@ export function CompaniesPage() {
 
       <div className="relative max-w-sm">
         <Search
-          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
           aria-hidden="true"
         />
         <label htmlFor="company-search" className="sr-only">
@@ -87,7 +87,7 @@ export function CompaniesPage() {
         />
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="surface-card overflow-hidden rounded-2xl">
         {loading ? (
           <InlineLoader label="Loading companies…" />
         ) : companies.length === 0 ? (
@@ -109,9 +109,9 @@ export function CompaniesPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-sm">
-              <thead className="bg-slate-50/80">
-                <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <table className="min-w-full divide-y divide-line text-sm">
+              <thead className="bg-surface-muted/60">
+                <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-ink-secondary">
                   <th scope="col" className="px-5 py-3">
                     Company
                   </th>
@@ -126,30 +126,30 @@ export function CompaniesPage() {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-line">
                 {filteredCompanies.map((company) => (
-                  <tr key={company.id} className="transition hover:bg-slate-50/60">
+                  <tr key={company.id} className="transition-colors duration-100 hover:bg-surface-muted/50">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent ring-1 ring-inset ring-accent-border/70">
                           <Building2 className="h-4 w-4" aria-hidden="true" />
                         </span>
-                        <span className="max-w-[18rem] truncate font-medium text-slate-900" title={company.name}>
+                        <span className="max-w-[18rem] truncate font-medium text-ink" title={company.name}>
                           {company.name}
                         </span>
                       </div>
                     </td>
                     <td className="px-5 py-4">
-                      <span className="rounded-md bg-slate-100 px-2 py-1 font-mono text-xs text-slate-600">
+                      <span className="rounded-md bg-surface-muted px-2 py-1 font-mono text-xs text-ink-secondary">
                         {company.slug}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-5 py-4 text-xs text-slate-500">
+                    <td className="whitespace-nowrap px-5 py-4 text-xs text-ink-secondary">
                       {formatDate(company.createdAt)}
                     </td>
                     <td className="px-5 py-4">
                       <span
-                        className="block max-w-[14rem] truncate font-mono text-xs text-slate-500"
+                        className="block max-w-[14rem] truncate font-mono text-xs text-ink-secondary"
                         title={company.id}
                       >
                         {company.id}
@@ -164,7 +164,7 @@ export function CompaniesPage() {
       </div>
 
       {!loading && companies.length > 0 ? (
-        <p className="text-xs text-slate-400">
+        <p className="text-xs text-ink-muted">
           Showing {filteredCompanies.length} of {companies.length} tenants. Company data stays
           isolated per tenant; no cross-company documents are exposed.
         </p>
