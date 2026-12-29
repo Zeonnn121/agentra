@@ -121,19 +121,19 @@ export function AiConfigPage() {
           <SectionCard title="Current configuration">
             <dl className="space-y-4 text-sm">
               <div className="flex items-center justify-between gap-3">
-                <dt className="text-slate-500">Provider</dt>
-                <dd className="font-medium text-slate-900">{config?.provider ?? 'GEMINI'}</dd>
+                <dt className="text-ink-secondary">Provider</dt>
+                <dd className="font-medium text-ink">{config?.provider ?? 'GEMINI'}</dd>
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <dt className="text-slate-500">Model</dt>
-                <dd className="max-w-[13rem] truncate font-mono text-xs text-slate-700" title={config?.modelName}>
+                <dt className="text-ink-secondary">Model</dt>
+                <dd className="max-w-[13rem] truncate font-mono text-xs text-ink" title={config?.modelName}>
                   {config?.modelName ?? DEFAULT_MODEL}
                 </dd>
               </div>
 
               <div className="flex items-start justify-between gap-3">
-                <dt className="text-slate-500">API key</dt>
+                <dt className="text-ink-secondary">API key</dt>
                 <dd>
                   {configured ? (
                     <span className="inline-flex items-center gap-1.5 text-emerald-700">
@@ -149,14 +149,14 @@ export function AiConfigPage() {
                 </dd>
               </div>
 
-              <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
-                <dt className="text-slate-500">Last updated</dt>
-                <dd className="text-right text-xs text-slate-600">{formatDateTime(config?.updatedAt)}</dd>
+              <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+                <dt className="text-ink-secondary">Last updated</dt>
+                <dd className="text-right text-xs text-ink-secondary">{formatDateTime(config?.updatedAt)}</dd>
               </div>
             </dl>
 
-            <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-slate-50 px-3.5 py-3 text-xs leading-relaxed text-slate-600">
-              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+            <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-surface-muted/50 px-3.5 py-3 text-xs leading-relaxed text-ink-secondary">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
               <p>
                 The API never returns the stored key or any part of it, so no masked preview is
                 shown. A configured key means encrypted credentials are on file for this workspace.
@@ -164,8 +164,8 @@ export function AiConfigPage() {
             </div>
           </SectionCard>
 
-          <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-500 shadow-sm">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface px-4 py-3 text-xs leading-relaxed text-ink-secondary shadow-xs">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
             <p>
               Saving a new key replaces the existing one. Changing the model affects new chat
               messages and future document ingestion.
@@ -228,7 +228,7 @@ export function AiConfigPage() {
               {configured ? 'Rotate key and save' : 'Save and encrypt key'}
             </Button>
 
-            <p className="text-center text-xs leading-relaxed text-slate-400">
+            <p className="text-center text-xs leading-relaxed text-ink-muted">
               Both embeddings and chat generation use this key. Without it, chat returns a
               configuration error.
             </p>

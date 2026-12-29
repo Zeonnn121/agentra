@@ -396,9 +396,9 @@ export function TeamPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-sm">
-              <thead className="bg-slate-50/80">
-                <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <table className="min-w-full divide-y divide-line text-sm">
+              <thead className="bg-surface-muted/60">
+                <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-ink-secondary">
                   <th scope="col" className="px-5 py-3">
                     Member
                   </th>
@@ -420,7 +420,7 @@ export function TeamPage() {
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-line">
                 {members.map((member) => {
                   const isSelf = member.id === selfId
                   const busy = busyMemberId === member.id
@@ -429,19 +429,19 @@ export function TeamPage() {
                   const deptDirty = draftDept.trim() !== currentDept.trim()
 
                   return (
-                    <tr key={member.id} className="align-top transition hover:bg-slate-50/60">
+                    <tr key={member.id} className="align-top transition-colors duration-100 hover:bg-surface-muted/50">
                       <td className="px-5 py-4">
                         <div className="flex items-start gap-3">
-                          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">
+                          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-muted text-xs font-semibold text-ink-secondary">
                             {initials(member.name)}
                           </span>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-medium text-slate-900">{member.name}</span>
+                              <span className="font-medium text-ink">{member.name}</span>
                               {isSelf ? <Badge tone="info">You</Badge> : null}
                               {member.oauthProvider === 'GOOGLE' ? <Badge tone="sky">Google</Badge> : null}
                             </div>
-                            <p className="mt-0.5 truncate text-xs text-slate-500" title={member.email}>
+                            <p className="mt-0.5 truncate text-xs text-ink-secondary" title={member.email}>
                               {member.email}
                             </p>
                           </div>
@@ -454,7 +454,7 @@ export function TeamPage() {
                         ) : (
                           <select
                             aria-label={`Role for ${member.name}`}
-                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition focus:border-indigo-300 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+                            className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink shadow-xs transition-[border-color,box-shadow] duration-150 focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted"
                             value={member.role}
                             disabled={busy}
                             onChange={(event) =>
@@ -477,7 +477,7 @@ export function TeamPage() {
                           <input
                             type="text"
                             aria-label={`Department for ${member.name}`}
-                            className="w-32 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 shadow-sm transition placeholder:text-slate-400 focus:border-indigo-300 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+                            className="w-32 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink shadow-xs transition-[border-color,box-shadow] duration-150 placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted"
                             placeholder="None"
                             maxLength={100}
                             value={draftDept}
@@ -512,18 +512,18 @@ export function TeamPage() {
                           <Badge tone={member.isActive ? 'success' : 'neutral'}>
                             {member.isActive ? 'Active' : 'Inactive'}
                           </Badge>
-                          {busy ? <Spinner className="h-3.5 w-3.5 text-indigo-500" /> : null}
+                          {busy ? <Spinner className="h-3.5 w-3.5 text-accent" /> : null}
                         </div>
                       </td>
 
-                      <td className="whitespace-nowrap px-5 py-4 text-xs text-slate-500">
+                      <td className="whitespace-nowrap px-5 py-4 text-xs text-ink-secondary">
                         {formatDate(member.createdAt)}
                       </td>
 
                       <td className="px-5 py-4">
                         <div className="flex items-center justify-end">
                           {isSelf ? (
-                            <span className="text-xs text-slate-400">Your account</span>
+                            <span className="text-xs text-ink-muted">Your account</span>
                           ) : member.isActive ? (
                             <Button
                               variant="ghost"
@@ -558,8 +558,8 @@ export function TeamPage() {
         )}
       </SectionCard>
 
-      <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-500 shadow-sm">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+      <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface px-4 py-3 text-xs leading-relaxed text-ink-secondary shadow-xs">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
         <p>
           Company admins manage documents, agent behaviour, AI credentials and team access.
           Managers can chat, read eligible documents and upload documents for their own department.
@@ -568,7 +568,7 @@ export function TeamPage() {
         </p>
       </div>
 
-      <div className="flex items-start gap-2 text-xs leading-relaxed text-slate-400">
+      <div className="flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <p>
           You cannot change your own role or deactivate your own account, so a workspace always

@@ -1,41 +1,71 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Bot, Building2, Database, FileText, ShieldCheck } from 'lucide-react'
+import {
+  Activity,
+  ArrowRight,
+  Bot,
+  Clock,
+  Coins,
+  FileText,
+  KeyRound,
+  MessageSquare,
+  Plug,
+  RefreshCw,
+  ShieldCheck,
+  Users,
+} from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { api, describeApiError } from '../lib/api'
-import { formatDate, roleLabel } from '../lib/format'
+import { formatDate, pluralize, roleLabel } from '../lib/format'
 import { Badge, RoleBadge } from '../components/Badge'
 import { Button } from '../components/Button'
 import { ErrorNotice } from '../components/FormField'
-import { InlineLoader } from '../components/Spinner'
 import { PageHeader, SectionCard } from '../components/PageHeader'
-import type { AgentSummary, Company, DocumentRecord } from '../types'
+import type {
+  AdminAnalyticsResponse,
+  AgentSummary,
+  AuditLogRecord,
+  Company,
+  DocumentRecord,
+  McpServerRecord,
+} from '../types'
 
-function StatTile({
-  label,
-  value,
-  hint,
-  tone = 'neutral',
-}: {
-  label: string
-  value: string
-  hint?: string
-  tone?: 'neutral' | 'success' | 'warning' | 'danger'
-}) {
-  const valueTone =
-    tone === 'success'
-      ? 'text-emerald-600'
-      : tone === 'warning'
-        ? 'text-amber-600'
-        : tone === 'danger'
-          ? 'text-rose-600'
-          : 'text-slate-900'
+function formatNumber(value: number): string {
+  return new Intl.NumberFormat().format(value)
+}
 
+function formatLatency(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '—'
+  if (ms < 1000) return `${Math.round(ms)}ms`
+  return `${(ms / 1000).toFixed(1)}s`
+}
+
+function formatTimestamp(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function auditBadgeTone(action: string): 'danger' | 'warning' | 'success' | 'info' {
+  if (action === 'LOGIN_FAILED' || action === 'RATE_LIMIT_BLOCKED') return 'danger'
+  if (action === 'DOCUMENT_ACCESS_CHANGED' || action === 'USER_ROLE_CHANGED' || action === 'DOCUMENT_DELETED') {
+    return 'warning'
+  }
+  if (action === 'LOGIN_SUCCESS' || action === 'OAUTH_LOGIN_SUCCESS') return 'success'
+  return 'info'
+}
+
+function KpiSkeleton() {
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${valueTone}`}>{value}</p>
-      {hint ? <p className="mt-0.5 text-xs text-slate-500">{hint}</p> : null}
+    <div className="surface-card h-[126px] rounded-2xl p-5">
+      <div className="skeleton h-3 w-24 rounded" />
+      <div className="skeleton mt-4 h-7 w-20 rounded" />
+      <div className="skeleton mt-3 h-3 w-32 rounded" />
     </div>
   )
 }
@@ -46,6 +76,9 @@ export function CompanyOverviewPage() {
   const [company, setCompany] = useState<Company | null>(null)
   const [agent, setAgent] = useState<AgentSummary | null>(null)
   const [documents, setDocuments] = useState<DocumentRecord[] | null>(null)
+  const [analytics, setAnalytics] = useState<AdminAnalyticsResponse | null>(null)
+  const [recentEvents, setRecentEvents] = useState<AuditLogRecord[] | null>(null)
+  const [mcpServers, setMcpServers] = useState<McpServerRecord[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -57,15 +90,22 @@ export function CompanyOverviewPage() {
       const companyResponse = await api.companies.me()
       setCompany(companyResponse)
 
-      const [agentResult, documentsResult] = await Promise.allSettled([
-        api.agents.me(),
-        api.documents.list(),
-      ])
+      const [agentResult, documentsResult, analyticsResult, auditResult, mcpResult] =
+        await Promise.allSettled([
+          api.agents.me(),
+          api.documents.list(),
+          api.admin.analytics(7),
+          api.admin.auditLogs({ page: 0, size: 6 }),
+          api.mcpServers.list(),
+        ])
 
       setAgent(agentResult.status === 'fulfilled' ? agentResult.value : null)
       setDocuments(documentsResult.status === 'fulfilled' ? documentsResult.value : null)
+      setAnalytics(analyticsResult.status === 'fulfilled' ? analyticsResult.value : null)
+      setRecentEvents(auditResult.status === 'fulfilled' ? auditResult.value.content : null)
+      setMcpServers(mcpResult.status === 'fulfilled' ? mcpResult.value : null)
     } catch (loadError) {
-      setError(describeApiError(loadError, 'Could not load the company overview.'))
+      setError(describeApiError(loadError, 'Could not load the dashboard.'))
     } finally {
       setLoading(false)
     }
@@ -75,171 +115,364 @@ export function CompanyOverviewPage() {
     void load()
   }, [load])
 
-  if (loading) {
-    return <InlineLoader label="Loading workspace overview…" />
-  }
-
-  const completed = documents?.filter((document) => document.status === 'COMPLETED').length ?? 0
+  const totalDocs = documents?.length ?? 0
+  const completed = documents?.filter((d) => d.status === 'COMPLETED').length ?? 0
   const pending =
-    documents?.filter(
-      (document) => document.status === 'UPLOADED' || document.status === 'PROCESSING',
-    ).length ?? 0
-  const failed = documents?.filter((document) => document.status === 'FAILED').length ?? 0
+    documents?.filter((d) => d.status === 'UPLOADED' || d.status === 'PROCESSING').length ?? 0
+  const failed = documents?.filter((d) => d.status === 'FAILED').length ?? 0
+  const activeMcpCount = mcpServers?.filter((s) => s.isActive).length ?? 0
+  const completedPct = totalDocs > 0 ? Math.round((completed / totalDocs) * 100) : 0
+
+  const dailyVolume = analytics?.dailyVolume ?? []
+  const maxDaily = Math.max(1, ...dailyVolume.map((d) => d.messageCount))
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Company overview"
-        description="Workspace identity, agent availability and knowledge base health at a glance."
+        title={company ? `Welcome back — ${company.name}` : 'Dashboard'}
+        description="Live workspace health, agent activity, token consumption, and knowledge base status."
         actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void load()}
-            icon={<ArrowRight className="h-4 w-4 rotate-180" aria-hidden="true" />}
-          >
-            Refresh
-          </Button>
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void load()}
+              loading={loading}
+              icon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+            >
+              Refresh
+            </Button>
+            <Link
+              to="/chat"
+              className="pressable btn-cobalt inline-flex h-8.5 items-center gap-1.5 rounded-lg px-3.5 text-[13px] font-medium text-white"
+            >
+              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+              Open AI Chat
+            </Link>
+          </>
         }
       />
 
       {error ? <ErrorNotice message={error} onRetry={() => void load()} /> : null}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* Top KPI Row (real backend data from /api/admin/analytics?days=7 & /api/documents) */}
+      {loading && !company ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiSkeleton />
+          <KpiSkeleton />
+          <KpiSkeleton />
+          <KpiSkeleton />
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="surface-card-interactive rounded-2xl p-5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted">
+                Agent Status
+              </p>
+              <span className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#EFF6FF] to-[#DBEAFE] text-[#2563EB]">
+                <Bot className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="mt-3 flex items-center gap-2">
+              <p className="truncate text-xl font-bold tracking-[-0.02em] text-ink">
+                {agent ? agent.name : 'Not configured'}
+              </p>
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <Badge tone={agent?.isActive ? 'success' : 'neutral'}>
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    agent?.isActive ? 'bg-emerald-500' : 'bg-[#94A3B8]'
+                  }`}
+                  aria-hidden="true"
+                />
+                {agent?.isActive ? 'Active' : 'Inactive'}
+              </Badge>
+              <span className="truncate text-xs text-ink-muted">{activeMcpCount} MCP active</span>
+            </div>
+          </div>
+
+          <div className="surface-card-interactive rounded-2xl p-5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted">
+                Conversations (7d)
+              </p>
+              <span className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#EEF2FF] to-[#E0E7FF] text-[#4F46E5]">
+                <MessageSquare className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+            <p className="mt-3 text-2xl font-bold leading-none tracking-[-0.03em] tabular-nums text-ink">
+              {analytics ? formatNumber(analytics.totalMessages) : '—'}
+            </p>
+            <p className="mt-2 text-xs tabular-nums text-ink-muted">
+              {analytics
+                ? `Across ${pluralize(analytics.totalSessions, 'session')}`
+                : 'Available once chats start'}
+            </p>
+          </div>
+
+          <div className="surface-card-interactive rounded-2xl p-5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted">
+                Tokens Used (7d)
+              </p>
+              <span className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F0FDFA] to-[#CCFBF1] text-[#0D9488]">
+                <Coins className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+            <p className="mt-3 text-2xl font-bold leading-none tracking-[-0.03em] tabular-nums text-ink">
+              {analytics ? formatNumber(analytics.totalTokens) : '—'}
+            </p>
+            <p className="mt-2 truncate text-xs tabular-nums text-ink-muted">
+              {analytics
+                ? `${formatNumber(analytics.totalPromptTokens)} in · ${formatNumber(analytics.totalCompletionTokens)} out`
+                : 'No token usage recorded'}
+            </p>
+          </div>
+
+          <div className="surface-card-interactive rounded-2xl p-5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted">
+                Avg Latency (7d)
+              </p>
+              <span className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F5F3FF] to-[#EDE9FE] text-[#7C3AED]">
+                <Clock className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+            <p className="mt-3 text-2xl font-bold leading-none tracking-[-0.03em] tabular-nums text-ink">
+              {analytics ? formatLatency(analytics.avgLatencyMs) : '—'}
+            </p>
+            <p className="mt-2 text-xs text-ink-muted">
+              {analytics?.thumbsUpRate !== null && analytics?.thumbsUpRate !== undefined
+                ? `${analytics.thumbsUpRate.toFixed(0)}% positive feedback`
+                : 'End-to-end turn duration'}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Charts & Knowledge Base Row */}
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <SectionCard
-          title="Workspace"
-          actions={<Building2 className="h-4 w-4 text-slate-400" aria-hidden="true" />}
+          title="7-Day Conversation Volume"
+          description="Real assistant replies recorded per day"
+          actions={
+            <Link
+              to="/analytics"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-accent transition-colors duration-150 hover:text-accent-hover"
+            >
+              Full analytics
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          }
         >
-          {company ? (
-            <dl className="space-y-4 text-sm">
-              <div>
-                <dt className="text-xs uppercase tracking-wide text-slate-400">Company name</dt>
-                <dd className="mt-1 text-base font-semibold text-slate-900">{company.name}</dd>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <dt className="text-xs uppercase tracking-wide text-slate-400">Slug</dt>
-                  <dd className="mt-1 font-mono text-xs text-slate-700">{company.slug}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs uppercase tracking-wide text-slate-400">Created</dt>
-                  <dd className="mt-1 text-xs text-slate-700">{formatDate(company.createdAt)}</dd>
-                </div>
-              </div>
-              <div>
-                <dt className="text-xs uppercase tracking-wide text-slate-400">Company ID</dt>
-                <dd className="mt-1 truncate font-mono text-xs text-slate-500" title={company.id}>
-                  {company.id}
-                </dd>
-              </div>
-            </dl>
-          ) : (
-            <p className="text-sm text-slate-500">Workspace details are unavailable right now.</p>
-          )}
-        </SectionCard>
-
-        <SectionCard
-          title="AI agent"
-          actions={<Bot className="h-4 w-4 text-slate-400" aria-hidden="true" />}
-        >
-          {agent ? (
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-base font-semibold text-slate-900">{agent.name}</p>
-                  <p className="mt-0.5 text-xs text-slate-500">Answers grounded in your documents</p>
-                </div>
-                <Badge tone={agent.isActive ? 'success' : 'neutral'}>
-                  {agent.isActive ? 'Active' : 'Inactive'}
-                </Badge>
-              </div>
-
-              <div className="rounded-xl bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">
-                {agent.isActive
-                  ? 'Employees can chat with the agent using the company knowledge base.'
-                  : 'Chat is disabled. Enable the agent in Agent Settings to let employees use it.'}
-              </div>
-
-              <Link
-                to="/agent"
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 transition hover:text-indigo-500"
-              >
-                Manage agent
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          {dailyVolume.length === 0 ? (
+            <div className="flex h-44 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-surface-muted/40 text-center">
+              <Activity className="h-5 w-5 text-ink-muted" aria-hidden="true" />
+              <p className="text-xs font-medium text-ink-secondary">No conversation volume yet</p>
+              <Link to="/chat" className="text-xs font-semibold text-accent hover:underline">
+                Start a conversation
               </Link>
             </div>
           ) : (
-            <p className="text-sm text-slate-500">
-              No agent is configured for this company yet.{' '}
-              <Link to="/agent" className="font-medium text-indigo-600 hover:text-indigo-500">
-                Create one
-              </Link>
-              .
-            </p>
+            <div className="space-y-3">
+              <div className="flex h-44 items-end gap-2 pt-6">
+                {dailyVolume.map((point) => {
+                  const pct = Math.max(8, Math.round((point.messageCount / maxDaily) * 100))
+                  return (
+                    <div
+                      key={point.date}
+                      className="group relative flex flex-1 flex-col items-center justify-end"
+                    >
+                      <div className="pointer-events-none absolute -top-9 z-10 hidden whitespace-nowrap rounded-lg bg-sidebar px-2.5 py-1 font-mono text-[10px] font-medium text-white shadow-lg group-hover:block">
+                        {point.date}: {point.messageCount} msgs · {formatNumber(point.totalTokens)} tok
+                      </div>
+                      <div
+                        className="w-full rounded-t-md bg-gradient-to-t from-[#2563EB] to-[#0D9488] opacity-90 transition-[opacity,filter] duration-150 group-hover:opacity-100 group-hover:brightness-110"
+                        style={{ height: `${pct}%` }}
+                        aria-label={`${point.date}: ${point.messageCount} messages`}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+              <div className="flex items-center justify-between border-t border-line pt-2 font-mono text-[10px] tabular-nums text-ink-muted">
+                <span>{dailyVolume[0]?.date}</span>
+                <span>{dailyVolume[dailyVolume.length - 1]?.date}</span>
+              </div>
+            </div>
           )}
+        </SectionCard>
+
+        <SectionCard
+          title="Knowledge Base Health"
+          description="Document indexing status across your workspace"
+          actions={
+            <Link
+              to="/documents"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-accent transition-colors duration-150 hover:text-accent-hover"
+            >
+              Manage
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          }
+        >
+          <div className="space-y-4">
+            <div className="flex items-end justify-between gap-2">
+              <div>
+                <p className="text-3xl font-bold tracking-[-0.03em] tabular-nums text-ink">
+                  {totalDocs}
+                </p>
+                <p className="text-xs text-ink-muted">Total ingested items</p>
+              </div>
+              <Badge tone={failed > 0 ? 'warning' : 'success'}>
+                {completedPct}% indexed
+              </Badge>
+            </div>
+
+            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-muted">
+              {totalDocs > 0 ? (
+                <>
+                  <div
+                    className="bg-emerald-500 transition-[width] duration-300"
+                    style={{ width: `${(completed / totalDocs) * 100}%` }}
+                  />
+                  <div
+                    className="bg-amber-400 transition-[width] duration-300"
+                    style={{ width: `${(pending / totalDocs) * 100}%` }}
+                  />
+                  <div
+                    className="bg-rose-500 transition-[width] duration-300"
+                    style={{ width: `${(failed / totalDocs) * 100}%` }}
+                  />
+                </>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              <div className="rounded-xl border border-[#A7F3D0]/70 bg-[#ECFDF5]/60 px-3 py-2.5">
+                <p className="text-[11px] font-medium text-[#047857]">Indexed</p>
+                <p className="mt-0.5 text-lg font-bold tabular-nums text-[#065F46]">{completed}</p>
+              </div>
+              <div className="rounded-xl border border-[#FDE68A]/70 bg-[#FFFBEB]/60 px-3 py-2.5">
+                <p className="text-[11px] font-medium text-[#B45309]">Pending</p>
+                <p className="mt-0.5 text-lg font-bold tabular-nums text-[#92400E]">{pending}</p>
+              </div>
+              <div className="rounded-xl border border-[#FECDD3]/70 bg-[#FFF1F2]/60 px-3 py-2.5">
+                <p className="text-[11px] font-medium text-[#BE123C]">Failed</p>
+                <p className="mt-0.5 text-lg font-bold tabular-nums text-[#9F1239]">{failed}</p>
+              </div>
+            </div>
+          </div>
         </SectionCard>
       </div>
 
-      <SectionCard
-        title="Knowledge base"
-        description="Indexed documents are retrieved for every grounded answer."
-        actions={
-          <Link
-            to="/documents"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 transition hover:text-indigo-500"
-          >
-            Open documents
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-        }
-      >
-        <div className="grid gap-3 sm:grid-cols-3">
-          <StatTile
-            label="Searchable"
-            value={String(completed)}
-            hint="Completed and embedded"
-            tone="success"
-          />
-          <StatTile label="Ingesting" value={String(pending)} hint="Queued or processing" tone={pending > 0 ? 'warning' : 'neutral'} />
-          <StatTile label="Failed" value={String(failed)} hint="Needs reprocessing" tone={failed > 0 ? 'danger' : 'neutral'} />
-        </div>
+      {/* Recent Activity & Quick Actions */}
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <SectionCard
+          title="Recent Activity"
+          description="Latest security and RBAC audit events"
+          actions={
+            <Link
+              to="/analytics"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-accent transition-colors duration-150 hover:text-accent-hover"
+            >
+              View audit log
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          }
+        >
+          {!recentEvents || recentEvents.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-surface-muted/40 py-10 text-center">
+              <ShieldCheck className="h-5 w-5 text-ink-muted" aria-hidden="true" />
+              <p className="text-xs font-medium text-ink-secondary">No recent audit events recorded yet</p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-line">
+              {recentEvents.map((event) => (
+                <li key={event.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Badge tone={auditBadgeTone(event.action)}>{event.action}</Badge>
+                    <span className="truncate text-xs text-ink-secondary" title={event.actorEmail ?? 'System'}>
+                      {event.actorEmail ?? 'System'}
+                    </span>
+                  </div>
+                  <span className="shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-ink-muted">
+                    {formatTimestamp(event.createdAt)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
 
-        {documents === null ? (
-          <p className="mt-4 text-xs text-slate-500">Document counts could not be loaded.</p>
-        ) : null}
-
-        <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-          <span className="inline-flex items-center gap-1.5">
-            <FileText className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-            {documents?.length ?? 0} total documents
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Database className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-            PDF, TXT and MD up to 10 MB
-          </span>
-        </div>
-      </SectionCard>
-
-      <SectionCard
-        title="Your access"
-        actions={<ShieldCheck className="h-4 w-4 text-slate-400" aria-hidden="true" />}
-      >
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-600">
-            {roleLabel(user?.role ?? 'EMPLOYEE').slice(0, 1)}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-slate-900">{user?.name}</p>
-            <p className="text-xs text-slate-500">{user?.email}</p>
+        <SectionCard title="Quick Actions" description="Jump straight to core workspace controls">
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
+            {[
+              {
+                to: '/documents',
+                icon: FileText,
+                title: 'Upload documents or URLs',
+                sub: 'PDF, DOCX, TXT, MD, CSV',
+                tint: 'bg-[#EFF6FF] text-[#2563EB]',
+              },
+              {
+                to: '/ai-config',
+                icon: KeyRound,
+                title: 'Configure AI Providers',
+                sub: 'Gemini, OpenAI, Claude, Ollama',
+                tint: 'bg-[#F0FDFA] text-[#0D9488]',
+              },
+              {
+                to: '/mcp-servers',
+                icon: Plug,
+                title: 'Connect MCP Servers',
+                sub: 'Live external tool discovery',
+                tint: 'bg-[#F5F3FF] text-[#7C3AED]',
+              },
+              {
+                to: '/team',
+                icon: Users,
+                title: 'Manage Team & Roles',
+                sub: 'RBAC hierarchy & departments',
+                tint: 'bg-[#FFFBEB] text-[#B45309]',
+              },
+            ].map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="pressable group flex items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5 hover:border-accent-border hover:bg-accent-soft/40"
+              >
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${item.tint}`}>
+                  <item.icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-semibold text-ink">{item.title}</span>
+                  <span className="block truncate text-xs text-ink-muted">{item.sub}</span>
+                </span>
+                <ArrowRight
+                  className="h-4 w-4 shrink-0 text-ink-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-accent"
+                  aria-hidden="true"
+                />
+              </Link>
+            ))}
           </div>
-          {user ? <RoleBadge role={user.role} /> : null}
-        </div>
 
-        <p className="mt-4 text-xs leading-relaxed text-slate-500">
-          Company admins can manage documents, agent behaviour and Gemini credentials. Employees
-          can chat and browse the knowledge base with read-only access.
-        </p>
-      </SectionCard>
+          {company && user ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs text-ink-muted">
+              <span className="truncate font-mono">
+                {company.slug} · created {formatDate(company.createdAt)}
+              </span>
+              <RoleBadge role={user.role} />
+            </div>
+          ) : (
+            <div className="mt-4 border-t border-line pt-3 text-xs text-ink-muted">
+              Signed in as {roleLabel(user?.role ?? 'EMPLOYEE')}
+            </div>
+          )}
+        </SectionCard>
+      </div>
     </div>
   )
 }

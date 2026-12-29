@@ -292,13 +292,13 @@ export function AgentSettingsPage() {
             title="System prompt"
             description="Instructions the model receives with every question."
             actions={
-              <span className="text-xs tabular-nums text-slate-400">{systemPrompt.length} / 8000</span>
+              <span className="text-xs tabular-nums text-ink-muted">{systemPrompt.length} / 8000</span>
             }
           >
             <div className="space-y-4">
               {!promptFromServer ? (
-                <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs leading-relaxed text-slate-600">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface-muted/50 px-3.5 py-3 text-xs leading-relaxed text-ink-secondary">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
                   <span>
                     For security the agent endpoint returns only the name and active status, so the
                     saved prompt is not loaded from the server. Your last saved prompt is
@@ -350,10 +350,10 @@ export function AgentSettingsPage() {
           <SectionCard title="Availability" description="Whether employees can talk to the agent.">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-900">
+                <p className="text-sm font-medium text-ink">
                   {isActive ? 'Active' : 'Inactive'}
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
                   {isActive
                     ? 'Chat is enabled for company admins and employees.'
                     : 'Chat is blocked with an "inactive" banner until you enable it.'}
@@ -366,12 +366,12 @@ export function AgentSettingsPage() {
                 aria-checked={isActive}
                 aria-label="Toggle agent availability"
                 onClick={() => setIsActive((current) => !current)}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 focus-visible:ring-offset-2 ${
-                  isActive ? 'bg-emerald-500' : 'bg-slate-300'
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/45 focus-visible:ring-offset-2 ${
+                  isActive ? 'bg-emerald-500' : 'bg-line-strong'
                 }`}
               >
                 <span
-                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform duration-150 [transition-timing-function:var(--ease-out)] ${
                     isActive ? 'translate-x-[1.375rem]' : 'translate-x-0.5'
                   }`}
                 />
@@ -382,14 +382,14 @@ export function AgentSettingsPage() {
           <SectionCard title="Agent record">
             <dl className="space-y-3 text-sm">
               <div className="flex items-start justify-between gap-3">
-                <dt className="text-slate-500">Agent ID</dt>
-                <dd className="max-w-[12rem] truncate font-mono text-xs text-slate-700" title={agent?.id}>
+                <dt className="text-ink-secondary">Agent ID</dt>
+                <dd className="max-w-[12rem] truncate font-mono text-xs text-ink" title={agent?.id}>
                   {agent?.id ?? 'Not created yet'}
                 </dd>
               </div>
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-slate-500">Embed key</dt>
+                  <dt className="text-ink-secondary">Embed key</dt>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -400,19 +400,19 @@ export function AgentSettingsPage() {
                     Copy
                   </Button>
                 </div>
-                <dd className="break-all rounded-lg bg-slate-50 px-2.5 py-2 font-mono text-xs text-slate-700">
+                <dd className="break-all rounded-lg bg-surface-muted/50 px-2.5 py-2 font-mono text-xs text-ink">
                   {agent?.embedKey ?? 'Not created yet'}
                 </dd>
               </div>
               <div className="flex items-start justify-between gap-3">
-                <dt className="text-slate-500">Status</dt>
+                <dt className="text-ink-secondary">Status</dt>
                 <dd>{isActive ? 'Active' : 'Inactive'}</dd>
               </div>
             </dl>
           </SectionCard>
 
-          <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-relaxed text-slate-500 shadow-sm">
-            <Bot className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          <div className="flex items-start gap-2.5 rounded-xl border border-line bg-surface px-4 py-3 text-xs leading-relaxed text-ink-secondary shadow-xs">
+            <Bot className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
             <p>
               Keep the prompt focused on company knowledge. The agent is already instructed to
               answer only from retrieved document chunks.

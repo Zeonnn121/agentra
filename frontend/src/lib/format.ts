@@ -56,6 +56,10 @@ export function formatSimilarity(score: number): string {
   return `${Math.round(clamped * 100)}%`
 }
 
+export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
+  return `${new Intl.NumberFormat().format(count)} ${count === 1 ? singular : plural}`
+}
+
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return '?'

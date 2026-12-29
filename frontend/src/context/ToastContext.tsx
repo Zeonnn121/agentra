@@ -27,19 +27,19 @@ interface ToastApi {
 
 const ToastContext = createContext<ToastApi | null>(null)
 
-const TOAST_DURATION_MS = 5000
+const TOAST_DURATION_MS = 4500
 const MAX_TOASTS = 4
 
 const styles: Record<ToastVariant, { container: string; icon: string }> = {
-  success: { container: 'border-emerald-200 bg-white', icon: 'text-emerald-600' },
-  error: { container: 'border-rose-200 bg-white', icon: 'text-rose-600' },
-  info: { container: 'border-slate-200 bg-white', icon: 'text-indigo-600' },
+  success: { container: 'border-[#A7F3D0] bg-surface', icon: 'text-[#059669]' },
+  error: { container: 'border-[#FECDD3] bg-surface', icon: 'text-[#E11D48]' },
+  info: { container: 'border-[#BFDBFE] bg-surface', icon: 'text-[#2563EB]' },
 }
 
 function ToastIcon({ variant }: { variant: ToastVariant }) {
-  if (variant === 'success') return <CheckCircle2 className={`h-5 w-5 ${styles.success.icon}`} aria-hidden="true" />
-  if (variant === 'error') return <AlertCircle className={`h-5 w-5 ${styles.error.icon}`} aria-hidden="true" />
-  return <Info className={`h-5 w-5 ${styles.info.icon}`} aria-hidden="true" />
+  if (variant === 'success') return <CheckCircle2 className={`mt-0.5 h-4.5 w-4.5 shrink-0 ${styles.success.icon}`} aria-hidden="true" />
+  if (variant === 'error') return <AlertCircle className={`mt-0.5 h-4.5 w-4.5 shrink-0 ${styles.error.icon}`} aria-hidden="true" />
+  return <Info className={`mt-0.5 h-4.5 w-4.5 shrink-0 ${styles.info.icon}`} aria-hidden="true" />
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -56,22 +56,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const push = useCallback(
-    (variant: ToastVariant, title: string, description?: string) => {
-      counter.current += 1
-      const id = counter.current
+  const push = useCallback((variant: ToastVariant, title: string, description?: string) => {
+    counter.current += 1
+    const id = counter.current
 
-      setToasts((current) => [...current.slice(-(MAX_TOASTS - 1)), { id, variant, title, description }])
+    setToasts((current) => [...current.slice(-(MAX_TOASTS - 1)), { id, variant, title, description }])
 
-      const timer = window.setTimeout(() => {
-        setToasts((current) => current.filter((toast) => toast.id !== id))
-        timers.current.delete(id)
-      }, TOAST_DURATION_MS)
+    const timer = window.setTimeout(() => {
+      setToasts((current) => current.filter((toast) => toast.id !== id))
+      timers.current.delete(id)
+    }, TOAST_DURATION_MS)
 
-      timers.current.set(id, timer)
-    },
-    [],
-  )
+    timers.current.set(id, timer)
+  }, [])
 
   useEffect(() => {
     const pending = timers.current
@@ -102,23 +99,25 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`toast-enter pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border px-4 py-3 shadow-lg shadow-slate-900/5 ${styles[toast.variant].container}`}
+            className={`toast-item pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-xl border px-3.5 py-3 ${styles[toast.variant].container}`}
             role={toast.variant === 'error' ? 'alert' : 'status'}
           >
             <ToastIcon variant={toast.variant} />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-slate-900">{toast.title}</p>
+              <p className="text-[13px] font-semibold text-ink">{toast.title}</p>
               {toast.description ? (
-                <p className="mt-0.5 text-sm leading-relaxed text-slate-600">{toast.description}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-ink-secondary [overflow-wrap:anywhere]">
+                  {toast.description}
+                </p>
               ) : null}
             </div>
             <button
               type="button"
               onClick={() => dismiss(toast.id)}
-              className="-mr-1 -mt-1 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40"
+              className="pressable -mr-1 -mt-0.5 shrink-0 rounded-lg p-1 text-ink-muted hover:bg-surface-muted hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               aria-label="Dismiss notification"
             >
-              <X className="h-4 w-4" aria-hidden="true" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
         ))}
