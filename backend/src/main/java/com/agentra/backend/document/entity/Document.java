@@ -69,6 +69,18 @@ public class Document {
     @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;
 
+    @Column(name = "processing_started_at")
+    private OffsetDateTime processingStartedAt;
+
+    @Column(name = "last_recovered_at")
+    private OffsetDateTime lastRecoveredAt;
+
+    @Column(name = "retry_count", nullable = false)
+    private int retryCount = 0;
+
+    @Column(name = "locked_by", length = 120)
+    private String lockedBy;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -208,6 +220,38 @@ public class Document {
 
     public void setErrorMessage(String errorMessage) {
         this.errorMessage = errorMessage;
+    }
+
+    public OffsetDateTime getProcessingStartedAt() {
+        return processingStartedAt;
+    }
+
+    public void setProcessingStartedAt(OffsetDateTime processingStartedAt) {
+        this.processingStartedAt = processingStartedAt;
+    }
+
+    public OffsetDateTime getLastRecoveredAt() {
+        return lastRecoveredAt;
+    }
+
+    public void setLastRecoveredAt(OffsetDateTime lastRecoveredAt) {
+        this.lastRecoveredAt = lastRecoveredAt;
+    }
+
+    public int getRetryCount() {
+        return retryCount;
+    }
+
+    public void setRetryCount(int retryCount) {
+        this.retryCount = retryCount;
+    }
+
+    public String getLockedBy() {
+        return lockedBy;
+    }
+
+    public void setLockedBy(String lockedBy) {
+        this.lockedBy = lockedBy;
     }
 
     public OffsetDateTime getCreatedAt() {
