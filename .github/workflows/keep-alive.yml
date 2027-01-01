@@ -1,0 +1,69 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # 03:15 UTC / 08:45 IST, every 6 days (max 6-day gap to help prevent free-tier pause)
+    - cron: '15 3 */6 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: supabase-keep-alive
+  cancel-in-progress: true
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      - name: Ping Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
+            echo "Error: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY secrets must both be configured."
+            exit 1
+          fi
+
+          TIMESTAMP="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          ENDPOINT="${SUPABASE_URL%/}/rest/v1/keep_alive?on_conflict=id"
+          PAYLOAD="{\"id\":1,\"last_ping\":\"${TIMESTAMP}\"}"
+
+          CURL_ARGS=(
+            -sS
+            --max-time 30
+            -o /tmp/supabase_response.txt
+            -w "%{http_code}"
+            -X POST
+            "${ENDPOINT}"
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}"
+            -H "Content-Type: application/json"
+            -H "Prefer: resolution=merge-duplicates,return=minimal"
+            -d "${PAYLOAD}"
+          )
+
+          # Legacy JWT service_role keys require Authorization: Bearer; newer sb_secret_... keys use apikey only.
+          if [[ "${SUPABASE_SERVICE_ROLE_KEY}" == eyJ* ]]; then
+            CURL_ARGS+=(-H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}")
+          fi
+
+          HTTP_STATUS="$(curl "${CURL_ARGS[@]}")"
+
+          case "${HTTP_STATUS}" in
+            200|201|204)
+              echo "Supabase keep-alive upsert succeeded (HTTP ${HTTP_STATUS}) at ${TIMESTAMP}."
+              rm -f /tmp/supabase_response.txt
+              ;;
+            *)
+              echo "Supabase keep-alive upsert failed (HTTP ${HTTP_STATUS})."
+              cat /tmp/supabase_response.txt || true
+              echo ""
+              rm -f /tmp/supabase_response.txt
+              exit 1
+              ;;
+          esac
